@@ -1,0 +1,7 @@
+{
+  "command": "go -C evidently run ./scenarios/{scenario}",
+  "scenarios": "scenarios",
+  "timeout": 120000,
+  "parallel": 1,
+  "cwd": ".."
+}
