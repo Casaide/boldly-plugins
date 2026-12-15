@@ -1,0 +1,98 @@
+package kit
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"strings"
+
+	"github.com/casaide/boldly-plugins/kit/source"
+	sub "github.com/casaide/subroutine/plugin"
+)
+
+// Main runs the registered source kind id as a plugin executable, for Boldly's plugin
+// folder or for sub, bringing the routines in stations (one .cue file each; nil for none).
+// Its config is the JSON in <ID>_CONFIG (the same fields as its config section), and
+// <ID>_URL, when set, is its address.
+func Main(id string, stations fs.FS) {
+	os.Exit(run(id, stations, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, os.Getenv))
+}
+
+func run(id string, stations fs.FS, args []string, stdin io.Reader, stdout, stderr io.Writer, env func(string) string) int {
+	k, ok := source.Default.Lookup(id)
+	if !ok {
+		fmt.Fprintf(stderr, "no source %q is registered\n", id)
+		return 1
+	}
+	up := strings.ToUpper(id)
+	raw, err := config(env(up+"_CONFIG"), env(up+"_URL"))
+	if err != nil {
+		fmt.Fprintf(stderr, "%s_CONFIG: %v\n", up, err)
+		return 1
+	}
+	p, err := k.Build(raw, "", source.Env{})
+	if err != nil {
+		fmt.Fprintf(stderr, "%s_CONFIG: %v\n", up, err)
+		return 1
+	}
+	if !p.Configured() && !(len(args) == 1 && args[0] == "manifest") {
+		io.Copy(io.Discard, stdin)
+		fmt.Fprintf(stderr, "%s isn't set up: set %s_URL, and %s_CONFIG for the rest\n", id, up, up)
+		return 75 // away until it is
+	}
+	f, err := Func(p)
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	if len(args) == 1 && args[0] == "manifest" && stations != nil {
+		m, err := f(context.Background(), nil, "manifest")
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		r, err := Routines(stations)
+		if err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "%s%s", m, r)
+		return 0
+	}
+	return sub.Run(f, args, stdin, stdout, stderr)
+}
+
+// config is the JSON section with url laid over its "url", when url is set. (An address
+// added in Settings starts a fresh config, which would lose the key that came with it.)
+func config(section, url string) (json.RawMessage, error) {
+	c := map[string]any{}
+	if section != "" {
+		if err := json.Unmarshal([]byte(section), &c); err != nil {
+			return nil, err
+		}
+	}
+	if url != "" {
+		c["url"] = url
+	}
+	return json.Marshal(c)
+}
+
+// Routines are the .cue files in dir as a manifest's routines, each under its file's name.
+func Routines(dir fs.FS) ([]byte, error) {
+	names, err := fs.Glob(dir, "*.cue")
+	if err != nil {
+		return nil, err
+	}
+	var b strings.Builder
+	for _, n := range names {
+		src, err := fs.ReadFile(dir, n)
+		if err != nil {
+			return nil, err
+		}
+		fmt.Fprintf(&b, "routines: %q: {\n%s\n}\n", strings.TrimSuffix(n, ".cue"), src)
+	}
+	return []byte(b.String()), nil
+}
