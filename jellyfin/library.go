@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/casaide/boldly-plugins/kit/contract"
-	"github.com/casaide/boldly/person"
+	"github.com/casaide/boldly/caller"
 )
 
 // validID is Jellyfin's item, user and session id: hex, sometimes with dashes. Ids go into
@@ -288,7 +288,7 @@ func (j *Jellyfin) progress(ctx context.Context, p contract.MediaProgressParams)
 	if err := j.sendJSON(ctx, http.MethodPost, path, body); err != nil {
 		return err
 	}
-	if person.Token(ctx, "jellyfin") != "" || p.Event == contract.PlayStart {
+	if caller.Token(ctx, "jellyfin") != "" || p.Event == contract.PlayStart {
 		return nil
 	}
 	user, err := j.userID(ctx)

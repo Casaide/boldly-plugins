@@ -7,4 +7,4 @@ import (
 	"github.com/casaide/boldly-plugins/netdata"
 )
 
-func main() { kit.Main("netdata", netdata.Stations()) }
+func main() { kit.Main("netdata", netdata.Routines()) }

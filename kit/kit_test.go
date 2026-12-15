@@ -10,7 +10,7 @@ import (
 
 	"github.com/casaide/boldly-plugins/kit/contract"
 	"github.com/casaide/boldly-plugins/kit/provider"
-	"github.com/casaide/boldly/person"
+	"github.com/casaide/boldly/caller"
 	"github.com/casaide/boldly/plugin"
 
 	"github.com/casaide/subroutine/routine"
@@ -38,11 +38,11 @@ func (notes) Do(_ context.Context, id contract.CapabilityID, p contract.Params) 
 	}
 	return contract.Value{Tasks: []contract.Task{{ID: "a:1", Title: "Bins"}}}, nil
 }
-func (notes) Link(_ context.Context, user, pass string) (person.Link, error) {
+func (notes) Link(_ context.Context, user, pass string) (caller.Link, error) {
 	if pass != "right" {
-		return person.Link{}, person.ErrLogin
+		return caller.Link{}, caller.ErrLogin
 	}
-	return person.Link{ID: user + "-id", Token: "t"}, nil
+	return caller.Link{ID: user + "-id", Token: "t"}, nil
 }
 
 func call(t *testing.T, f plugin.Func, verb string, params any) (map[string]any, error) {
@@ -112,7 +112,7 @@ func TestLink(t *testing.T) {
 	if err != nil || l.ID != "ana-id" {
 		t.Fatalf("link = %+v, %v", l, err)
 	}
-	if _, err := r.Link(context.Background(), "notes", "ana", "wrong"); !errors.Is(err, person.ErrLogin) {
+	if _, err := r.Link(context.Background(), "notes", "ana", "wrong"); !errors.Is(err, caller.ErrLogin) {
 		t.Fatalf("wrong password = %v", err)
 	}
 }

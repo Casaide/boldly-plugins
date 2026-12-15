@@ -4,8 +4,8 @@ go 1.26.0
 
 require (
 	cuelang.org/go v0.18.0
-	github.com/casaide/boldly v0.0.0-20261215141729-5a197453c3a3
-	github.com/casaide/subroutine v0.0.0-20261215084655-cbb8a05c8a6e
+	github.com/casaide/boldly v0.0.0-20261215180717-1eb8e6257888
+	github.com/casaide/subroutine v0.0.0-20261215180634-5e3ef99c0e5f
 )
 
 require (

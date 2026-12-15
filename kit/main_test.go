@@ -40,12 +40,12 @@ func init() {
 // A source is also an executable plugin: its config comes from NOTES_CONFIG, with NOTES_URL
 // laid over it, it answers jobs on stdin, and a system that doesn't answer is away (exit 75).
 func TestExecutable(t *testing.T) {
-	stations := fstest.MapFS{"jobs.cue": {Data: []byte(`name: "jobs", title: "Jobs", place: "station"
+	routines := fstest.MapFS{"jobs.cue": {Data: []byte(`name: "jobs", title: "Jobs", place: "station"
 steps: [{call: "task.list", title: "Jobs", as: "jobs"}]`)}}
 	env := map[string]string{"NOTES_URL": "http://notes.example"}
 	exec := func(stdin string, args ...string) (int, string) {
 		var out, errs bytes.Buffer
-		code := run("notes", stations, args, strings.NewReader(stdin), &out, &errs, func(k string) string { return env[k] })
+		code := run("notes", routines, args, strings.NewReader(stdin), &out, &errs, func(k string) string { return env[k] })
 		return code, out.String() + errs.String()
 	}
 	code, out := exec("", "manifest")

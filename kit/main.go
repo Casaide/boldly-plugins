@@ -14,14 +14,14 @@ import (
 )
 
 // Main runs the registered source kind id as a plugin executable, for Boldly's plugin
-// folder or for sub, bringing the routines in stations (one .cue file each; nil for none).
+// folder or for sub, bringing the routines in routines (one .cue file each; nil for none).
 // Its config is the JSON in <ID>_CONFIG (the same fields as its config section), and
 // <ID>_URL, when set, is its address.
-func Main(id string, stations fs.FS) {
-	os.Exit(run(id, stations, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, os.Getenv))
+func Main(id string, routines fs.FS) {
+	os.Exit(run(id, routines, os.Args[1:], os.Stdin, os.Stdout, os.Stderr, os.Getenv))
 }
 
-func run(id string, stations fs.FS, args []string, stdin io.Reader, stdout, stderr io.Writer, env func(string) string) int {
+func run(id string, routines fs.FS, args []string, stdin io.Reader, stdout, stderr io.Writer, env func(string) string) int {
 	k, ok := source.Default.Lookup(id)
 	if !ok {
 		fmt.Fprintf(stderr, "no source %q is registered\n", id)
@@ -48,13 +48,13 @@ func run(id string, stations fs.FS, args []string, stdin io.Reader, stdout, stde
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	if len(args) == 1 && args[0] == "manifest" && stations != nil {
+	if len(args) == 1 && args[0] == "manifest" && routines != nil {
 		m, err := f(context.Background(), nil, "manifest")
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1
 		}
-		r, err := Routines(stations)
+		r, err := Routines(routines)
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1

@@ -10,7 +10,7 @@ import (
 
 	"github.com/casaide/boldly-plugins/fakes"
 	"github.com/casaide/boldly-plugins/kit/contract"
-	"github.com/casaide/boldly/person"
+	"github.com/casaide/boldly/caller"
 )
 
 func setup(t *testing.T) (*Jellyfin, *fakes.Fixtures) {
@@ -134,14 +134,14 @@ func TestAddressOnly(t *testing.T) {
 	if st := j.Status(ctx); !j.Configured() || st.State != contract.ProviderOK || st.Detail != "nas 10.10.3" {
 		t.Fatalf("address only: configured %v, %+v", j.Configured(), st)
 	}
-	if _, err := j.Do(ctx, contract.MediaLatest, contract.LimitParams{Limit: 3}); !errors.Is(err, person.ErrNotLinked) {
+	if _, err := j.Do(ctx, contract.MediaLatest, contract.LimitParams{Limit: 3}); !errors.Is(err, caller.ErrNotLinked) {
 		t.Errorf("nobody linked: %v", err)
 	}
 	link, err := j.Link(ctx, "ana", fakes.JellyfinPassword)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ana := person.With(ctx, person.Person{ID: "ana", Linked: map[string]person.Link{"jellyfin": link}})
+	ana := caller.With(ctx, caller.Caller{ID: "ana", Linked: map[string]caller.Link{"jellyfin": link}})
 	if v, err := j.Do(ana, contract.MediaLatest, contract.LimitParams{Limit: 3}); err != nil || len(v.Media) == 0 {
 		t.Errorf("as Ana: %v %+v", err, v)
 	}
@@ -156,18 +156,18 @@ func TestAddressOnly(t *testing.T) {
 func TestNoAccountIsNotSomeoneElse(t *testing.T) {
 	j, f := setup(t)
 	yes := true
-	lou := person.With(context.Background(), person.Person{ID: "lou", Name: "Lou", Role: person.Member})
+	lou := caller.With(context.Background(), caller.Caller{ID: "lou", Name: "Lou", Role: "member"})
 	film := brazil(t)
-	if _, err := j.Do(lou, contract.MediaUpdate, contract.MediaUpdateParams{ID: film, Favourite: &yes}); !errors.Is(err, person.ErrNotLinked) {
+	if _, err := j.Do(lou, contract.MediaUpdate, contract.MediaUpdateParams{ID: film, Favourite: &yes}); !errors.Is(err, caller.ErrNotLinked) {
 		t.Errorf("favourite without an account: %v", err)
 	}
 	if f.FavouriteOf(fakes.JellyfinUser, film) {
 		t.Fatal("Lou's favourite went on the server user's account")
 	}
-	if _, err := j.Do(lou, contract.MediaLatest, contract.LimitParams{}); !errors.Is(err, person.ErrNotLinked) {
+	if _, err := j.Do(lou, contract.MediaLatest, contract.LimitParams{}); !errors.Is(err, caller.ErrNotLinked) {
 		t.Errorf("reading without an account: %v", err)
 	}
-	owner := person.With(context.Background(), person.Owner)
+	owner := caller.With(context.Background(), caller.Caller{ID: caller.DefaultID, Name: "Owner", Role: "admin"})
 	if _, err := j.Do(owner, contract.MediaLatest, contract.LimitParams{}); err != nil {
 		t.Errorf("the owner alone: %v", err)
 	}
@@ -225,7 +225,7 @@ func TestReportProgress(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	sam := person.With(context.Background(), person.Person{ID: "sam", Role: person.Member, Linked: map[string]person.Link{"jellyfin": link}})
+	sam := caller.With(context.Background(), caller.Caller{ID: "sam", Role: "member", Linked: map[string]caller.Link{"jellyfin": link}})
 	ps := "0123456789abcdef0123456789abcdef"
 	report := func(ev contract.PlayEvent, at int, paused bool) {
 		t.Helper()
