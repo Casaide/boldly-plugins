@@ -1,0 +1,362 @@
+package jellyfin
+
+import (
+	"cmp"
+	"context"
+	"fmt"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/casaide/boldly-plugins/kit/contract"
+	"github.com/casaide/boldly/person"
+)
+
+// validID is Jellyfin's item, user and session id: hex, sometimes with dashes. Ids go into
+// URL paths sent with the admin key, so nothing else is let through.
+var validID = regexp.MustCompile(`^[0-9a-fA-F-]{8,64}$`)
+
+func checkID(what, id string) error {
+	if !validID.MatchString(id) {
+		return fmt.Errorf("jellyfin: bad %s id %q", what, id)
+	}
+	return nil
+}
+
+// item is the part of a Jellyfin BaseItemDto Boldly reads.
+type item struct {
+	Id, Name, Type, SeriesName, DateCreated, Overview string
+	PremiereDate, CameraMake, CameraModel, Album      string
+	Latitude, Longitude                               *float64
+	CollectionType, ParentId                          string
+	ProductionYear, ParentIndexNumber, IndexNumber    int
+	RunTimeTicks                                      int64
+	ImageTags                                         map[string]string
+	UserData                                          *struct {
+		Played, IsFavorite    bool
+		PlaybackPositionTicks int64
+		LastPlayedDate        string
+	}
+	MediaStreams []struct {
+		Type, DisplayTitle, Language string
+		Index                        int
+		IsDefault                    bool
+	}
+}
+
+func (j *Jellyfin) media(it item) contract.MediaItem {
+	m := contract.MediaItem{
+		ID: it.Id, Provider: "jellyfin", Title: it.Name, Series: it.SeriesName,
+		Type: cmp.Or(mediaTypes[it.Type], contract.MediaOther), Year: it.ProductionYear,
+		Overview: it.Overview, Season: it.ParentIndexNumber, Episode: it.IndexNumber,
+		Minutes: int(it.RunTimeTicks / 600_000_000),
+	}
+	if it.Type != "Episode" {
+		m.Season, m.Episode = 0, 0
+	}
+	if it.UserData != nil {
+		m.Played, m.Favourite = it.UserData.Played, it.UserData.IsFavorite
+		if !m.Played {
+			m.Resume = int(it.UserData.PlaybackPositionTicks / ticksPerSecond)
+		}
+		if t, err := time.Parse(time.RFC3339Nano, it.UserData.LastPlayedDate); err == nil {
+			m.LastPlayed = &t
+		}
+	}
+	m.Image = poster(it.Id, it.ImageTags["Primary"])
+	m.Collection, m.Parent = it.CollectionType, it.ParentId
+	if it.Type == "Photo" && m.Image != "" {
+		m.Picture = strings.Replace(m.Image, "/"+posterFile, "/"+pictureFile, 1)
+	}
+	if it.Type == "Photo" {
+		if t, err := time.Parse(time.RFC3339, it.PremiereDate); err == nil {
+			m.Taken = &t
+		}
+		m.Camera = strings.TrimSpace(it.CameraMake + " " + strings.TrimPrefix(it.CameraModel, it.CameraMake))
+		if it.Latitude != nil && it.Longitude != nil && (*it.Latitude != 0 || *it.Longitude != 0) {
+			m.Place = fmt.Sprintf("%.3f, %.3f", *it.Latitude, *it.Longitude)
+		}
+		m.Album = it.Album
+	}
+	return m
+}
+
+// poster is where Boldly serves an item's picture, so a screen that can't reach Jellyfin, or
+// has no key for it, still shows it; "" when the item has none.
+func poster(id, tag string) string {
+	if tag == "" {
+		return ""
+	}
+	return StreamPrefix + id + "/" + posterFile + "?tag=" + url.QueryEscape(tag)
+}
+
+const fields = "Overview,DateCreated,MediaStreams,ParentId"
+
+// list reads movies or series, or what one item holds: a series' seasons, a season's episodes.
+// total is how many match in all, when the page holds fewer.
+func (j *Jellyfin) list(ctx context.Context, p contract.MediaListParams) (items []contract.MediaItem, total int, err error) {
+	user, err := j.userID(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	var path string
+	q := url.Values{"Fields": {"Overview,ParentId"}, "Limit": {strconv.Itoa(cmp.Or(p.Limit, 200))}}
+	if p.Type == contract.MediaLibrary {
+		var res struct{ Items []item }
+		if err := j.get(ctx, "/Users/"+user+"/Views", &res); err != nil {
+			return nil, 0, err
+		}
+		out := make([]contract.MediaItem, len(res.Items))
+		for i, it := range res.Items {
+			out[i] = j.media(it)
+		}
+		return out, len(out), nil
+	}
+	if p.Parent != "" {
+		if err := checkID("parent", p.Parent); err != nil {
+			return nil, 0, err
+		}
+		path = "/Users/" + user + "/Items"
+		q.Set("ParentId", p.Parent)
+		if p.Limit == 0 {
+			q.Set("Limit", "2000") // an album or folder shows whole: 669 photos in one trip
+		}
+		q.Set("SortBy", "ParentIndexNumber,IndexNumber,SortName")
+	} else {
+		types := map[contract.MediaType]string{contract.MediaMovie: "Movie", contract.MediaSeries: "Series", contract.MediaEpisode: "Episode", contract.MediaMusic: "MusicAlbum"}
+		kind, ok := types[cmp.Or(p.Type, contract.MediaMovie)]
+		if !ok {
+			return nil, 0, fmt.Errorf("jellyfin: cannot list %q", p.Type)
+		}
+		path = "/Users/" + user + "/Items"
+		q.Set("IncludeItemTypes", kind)
+		q.Set("Recursive", "true")
+		q.Set("SortBy", "SortName")
+		if p.From != "" {
+			q.Set("NameStartsWithOrGreater", p.From)
+		}
+		if p.Before != "" {
+			q.Set("NameLessThan", p.Before)
+		}
+		if p.Search != "" {
+			q.Set("SearchTerm", p.Search)
+		}
+		if p.Start > 0 {
+			q.Set("StartIndex", strconv.Itoa(p.Start))
+		}
+		if len(p.IDs) > 0 {
+			for _, id := range p.IDs {
+				if err := checkID("ids", id); err != nil {
+					return nil, 0, err
+				}
+			}
+			q.Set("Ids", strings.Join(p.IDs, ","))
+		}
+	}
+	var res struct {
+		Items            []item
+		TotalRecordCount int
+	}
+	if err := j.get(ctx, path+"?"+q.Encode(), &res); err != nil {
+		return nil, 0, err
+	}
+	out := make([]contract.MediaItem, len(res.Items))
+	for i, it := range res.Items {
+		out[i] = j.media(it)
+	}
+	return out, max(res.TotalRecordCount, len(out)), nil
+}
+
+// StreamPrefix is where Boldly serves Jellyfin streams; see Stream.
+const StreamPrefix = "/stream/jellyfin/"
+
+func (j *Jellyfin) item(ctx context.Context, id string) (*contract.MediaItem, error) {
+	if err := checkID("item", id); err != nil {
+		return nil, err
+	}
+	user, err := j.userID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var it item
+	if err := j.get(ctx, "/Users/"+user+"/Items/"+id+"?Fields="+fields, &it); err != nil {
+		return nil, err
+	}
+	m := j.media(it)
+	for _, s := range it.MediaStreams {
+		t := contract.Track{Index: s.Index, Title: cmp.Or(s.DisplayTitle, s.Language, "Track "+strconv.Itoa(s.Index)), Default: s.IsDefault}
+		switch s.Type {
+		case "Audio":
+			m.Audio = append(m.Audio, t)
+		case "Subtitle":
+			m.Subtitles = append(m.Subtitles, t)
+		}
+	}
+	if it.Type == "Movie" || it.Type == "Episode" || it.Type == "Video" {
+		m.Stream = StreamPrefix + it.Id + "/master.m3u8"
+	}
+	return &m, nil
+}
+
+func (j *Jellyfin) update(ctx context.Context, p contract.MediaUpdateParams) error {
+	if err := checkID("item", p.ID); err != nil {
+		return err
+	}
+	user, err := j.userID(ctx)
+	if err != nil {
+		return err
+	}
+	set := func(path string, on bool) error {
+		method := http.MethodPost
+		if !on {
+			method = http.MethodDelete
+		}
+		return j.send(ctx, method, "/Users/"+user+path+p.ID)
+	}
+	if p.Played != nil {
+		if err := set("/PlayedItems/", *p.Played); err != nil {
+			return err
+		}
+	}
+	if p.Favourite != nil {
+		return set("/FavoriteItems/", *p.Favourite)
+	}
+	return nil
+}
+
+func (j *Jellyfin) play(ctx context.Context, p contract.MediaPlayParams) error {
+	if err := checkID("item", p.ID); err != nil {
+		return err
+	}
+	if err := checkID("device", p.Device); err != nil {
+		return err
+	}
+	q := url.Values{"ItemIds": {p.ID}, "PlayCommand": {"PlayNow"}}
+	start := p.Start
+	if start == nil { // where this person left off, said outright: a TV's app may not look
+		m, err := j.item(ctx, p.ID)
+		if err != nil {
+			return err
+		}
+		if m.Resume > 0 {
+			start = &m.Resume
+		}
+	}
+	if start != nil {
+		q.Set("StartPositionTicks", strconv.FormatInt(int64(max(*start, 0))*ticksPerSecond, 10))
+	}
+	return j.send(ctx, http.MethodPost, "/Sessions/"+p.Device+"/Playing?"+q.Encode())
+}
+
+// ticksPerSecond: Jellyfin counts time in 100 ns ticks.
+const ticksPerSecond = 10_000_000
+
+// reports are where each playback event goes: /Sessions/Playing and the rest.
+var reports = map[contract.PlayEvent]string{
+	contract.PlayStart: "/Sessions/Playing", contract.PlayProgress: "/Sessions/Playing/Progress", contract.PlayStop: "/Sessions/Playing/Stopped",
+}
+
+// progress reports a player's place to Jellyfin as the person watching, who then finds it
+// on every screen; Jellyfin marks the item watched when it stops near the end. Boldly acting
+// with its server key is no Jellyfin person, and Jellyfin keeps nothing for it, so the place
+// is then also written to the user Boldly acts as, the way Jellyfin would keep it.
+func (j *Jellyfin) progress(ctx context.Context, p contract.MediaProgressParams) error {
+	if err := checkID("item", p.ID); err != nil {
+		return err
+	}
+	if p.Session != "" {
+		if err := checkID("play session", p.Session); err != nil {
+			return err
+		}
+	}
+	path, ok := reports[p.Event]
+	if !ok {
+		return fmt.Errorf("jellyfin: no such playback event %q", p.Event)
+	}
+	ticks := int64(max(p.At, 0)) * ticksPerSecond
+	body := map[string]any{"ItemId": p.ID, "MediaSourceId": p.ID, "PositionTicks": ticks, "IsPaused": p.Paused,
+		"CanSeek": true, "PlayMethod": "Transcode"}
+	if p.Session != "" {
+		body["PlaySessionId"] = p.Session
+	}
+	if p.Event == contract.PlayProgress {
+		body["EventName"] = map[bool]string{true: "pause", false: "timeupdate"}[p.Paused]
+	}
+	if err := j.sendJSON(ctx, http.MethodPost, path, body); err != nil {
+		return err
+	}
+	if person.Token(ctx, "jellyfin") != "" || p.Event == contract.PlayStart {
+		return nil
+	}
+	user, err := j.userID(ctx)
+	if err != nil {
+		return err
+	}
+	data := map[string]any{"PlaybackPositionTicks": ticks}
+	if p.Event == contract.PlayStop {
+		m, err := j.item(ctx, p.ID)
+		if err != nil {
+			return err
+		}
+		runtime := int64(m.Minutes) * 60 * ticksPerSecond
+		switch {
+		case runtime > 0 && ticks*10 >= runtime*9: // Jellyfin's 90%: watched, from the start next time
+			data["Played"], data["PlaybackPositionTicks"] = true, 0
+		case runtime > 0 && ticks*20 < runtime: // under 5%: never really started
+			data["PlaybackPositionTicks"] = 0
+		}
+	}
+	return j.sendJSON(ctx, http.MethodPost, "/UserItems/"+p.ID+"/UserData?"+url.Values{"userId": {user}}.Encode(), data)
+}
+
+func (j *Jellyfin) scan(ctx context.Context) error {
+	err := j.send(ctx, http.MethodPost, "/Library/Refresh")
+	return err
+}
+
+// devices lists sessions that take remote control (online), then devices seen before whose
+// Jellyfin app is closed (offline: they cannot be reached until it is opened). Boldly's own
+// device and web browsers are left out: they cannot be sent anything.
+func (j *Jellyfin) devices(ctx context.Context) ([]contract.Device, error) {
+	var sessions []struct {
+		Id, DeviceName, Client, UserName            string
+		SupportsRemoteControl, SupportsMediaControl bool
+		NowPlayingItem                              *struct{ Name, SeriesName string }
+	}
+	if err := j.get(ctx, "/Sessions?activeWithinSeconds=960", &sessions); err != nil {
+		return nil, err
+	}
+	out := []contract.Device{}
+	seen := map[string]bool{}
+	for _, s := range sessions {
+		if !s.SupportsRemoteControl || ownDevice(s.DeviceName, s.Client) {
+			continue
+		}
+		d := contract.Device{ID: s.Id, Provider: "jellyfin", Name: s.DeviceName, Client: s.Client, User: s.UserName, Online: true}
+		if n := s.NowPlayingItem; n != nil {
+			d.Playing = strings.TrimPrefix(n.SeriesName+" · "+n.Name, " · ")
+		}
+		seen[s.DeviceName] = true
+		out = append(out, d)
+	}
+	var all struct {
+		Items []struct{ Name, AppName, LastUserName string }
+	}
+	if err := j.get(ctx, "/Devices", &all); err == nil {
+		for _, d := range all.Items {
+			if seen[d.Name] || ownDevice(d.Name, d.AppName) {
+				continue
+			}
+			seen[d.Name] = true
+			out = append(out, contract.Device{Provider: "jellyfin", Name: d.Name, Client: d.AppName, User: d.LastUserName})
+		}
+	}
+	return out, nil
+}
+
+func ownDevice(name, client string) bool {
+	return strings.Contains(strings.ToLower(name), "boldly") || strings.HasPrefix(strings.ToLower(client), "jellyfin web")
+}

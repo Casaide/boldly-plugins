@@ -1,0 +1,96 @@
+package jellyfin
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/casaide/boldly-plugins/fakes"
+)
+
+func TestStripKeys(t *testing.T) {
+	for in, want := range map[string]string{
+		"main.m3u8?a=1&api_key=k&b=2":            "main.m3u8?a=1&b=2",
+		"main.m3u8?api_key=k&b=2":                "main.m3u8?b=2",
+		"main.m3u8?a=1&ApiKey=k":                 "main.m3u8?a=1",
+		"main.m3u8?api_key=k":                    "main.m3u8",
+		`#EXT-X-MEDIA:URI="subs.m3u8?api_key=k"`: `#EXT-X-MEDIA:URI="subs.m3u8"`,
+		"#EXTINF:6.0,":                           "#EXTINF:6.0,",
+	} {
+		if got := string(StripKeys([]byte(in))); got != want {
+			t.Errorf("StripKeys(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestStream(t *testing.T) {
+	fx := fakes.New(false)
+	fake := httptest.NewServer(fx.Handler())
+	defer fake.Close()
+	j := New(Config{URL: fake.URL + fakes.Jellyfin, APIKey: fakes.APIKey})
+	srv := httptest.NewServer(j.Stream())
+	defer srv.Close()
+	get := func(path string) (int, string) {
+		res, err := http.Get(srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res.StatusCode, string(b)
+	}
+	id := "d1d2d3d4d5d6d7d8d9d0e1e2e3e4e5e6"
+	code, body := get(StreamPrefix + id + "/master.m3u8?audio=2&sub=3&api_key=mine")
+	if code != 200 || strings.Contains(body, "leaked") || !strings.Contains(body, "main.m3u8?MediaSourceId="+id+"&PlaySessionId=p1") {
+		t.Errorf("master = %d %q", code, body)
+	}
+	if q := fx.StreamQueries[0]; !strings.Contains(q, "AudioStreamIndex=2") || !strings.Contains(q, "SubtitleStreamIndex=3") ||
+		!strings.Contains(q, "SubtitleMethod=Encode") || strings.Contains(strings.ToLower(q), "api") {
+		t.Errorf("master query sent = %q", q)
+	}
+	// The player's play session goes on to Jellyfin, so the transcode ends when it reports stop.
+	ps := "0123456789abcdef0123456789abcdef"
+	get(StreamPrefix + id + "/master.m3u8?ps=" + ps)
+	get(StreamPrefix + id + "/master.m3u8?ps=../x")
+	if q := fx.StreamQueries[1]; !strings.Contains(q, "PlaySessionId="+ps) {
+		t.Errorf("play session not sent on: %q", q)
+	}
+	if q := fx.StreamQueries[2]; strings.Contains(q, "PlaySessionId") {
+		t.Errorf("a bad play session was sent on: %q", q)
+	}
+	// A copy kept on the device is smaller (720p), and its transcode is its own, apart from
+	// anything playing on this device meanwhile.
+	get(StreamPrefix + id + "/master.m3u8?keep=1&ps=" + ps)
+	if q := fx.StreamQueries[3]; !strings.Contains(q, "DeviceId=boldly-keep") || !strings.Contains(q, "MaxWidth=1280") ||
+		!strings.Contains(q, "VideoBitrate=2500000") || !strings.Contains(q, "PlaySessionId="+ps) {
+		t.Errorf("kept copy query = %q", q)
+	}
+	code, body = get(StreamPrefix + id + "/main.m3u8?PlaySessionId=p1&ApiKey=x")
+	if code != 200 || strings.Contains(body, "leaked") || !strings.Contains(body, "hls1/main/0.ts\n") {
+		t.Errorf("main = %d %q", code, body)
+	}
+	if code, body = get(StreamPrefix + id + "/hls1/main/0.ts"); code != 200 || body != "segment" {
+		t.Errorf("segment = %d %q", code, body)
+	}
+	// The picture comes through Boldly with the key as a header, cacheable by its tag.
+	res, err := http.Get(srv.URL + StreamPrefix + id + "/poster.jpg?tag=3f1a9c")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/png" || res.Header.Get("Cache-Control") != "max-age=86400" {
+		t.Errorf("poster = %d %q %q", res.StatusCode, res.Header.Get("Content-Type"), res.Header.Get("Cache-Control"))
+	}
+	for _, bad := range []string{"nothex/master.m3u8", id + "/../../System/Info", id + "/a/b/c/d/e.ts", id + "/x?y"} {
+		if code, _ := get(StreamPrefix + bad); code != 404 {
+			t.Errorf("%s = %d", bad, code)
+		}
+	}
+	for _, q := range fx.StreamQueries {
+		if strings.Contains(strings.ToLower(q), "api") {
+			t.Errorf("key in a URL to Jellyfin: %q", q)
+		}
+	}
+}

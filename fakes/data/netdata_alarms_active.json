@@ -1,0 +1,44 @@
+{
+  "hostname": "nas",
+  "latest_alarm_log_unique_id": 1733840042,
+  "status": true,
+  "now": 1733840100,
+  "alarms": {
+    "system.cpu.10min_cpu_usage": {
+      "id": 1733839001,
+      "status": "WARNING",
+      "name": "10min_cpu_usage",
+      "chart": "system.cpu",
+      "family": "cpu",
+      "active": true,
+      "disabled": false,
+      "silenced": false,
+      "exec": "/usr/libexec/netdata/plugins.d/alarm-notify.sh",
+      "recipient": "sysadmin",
+      "source": "4@/usr/lib/netdata/conf.d/health.d/cpu.conf",
+      "units": "%",
+      "info": "Average CPU utilization over the last 10 minutes (excluding iowait, nice and steal)",
+      "value_string": "87.3%",
+      "last_status_change": 1733839800,
+      "value": 87.3
+    },
+    "disk_space._mnt_media.disk_space_usage": {
+      "id": 1733839002,
+      "status": "CRITICAL",
+      "name": "disk_space_usage",
+      "chart": "disk_space._mnt_media",
+      "family": "/mnt/media",
+      "active": true,
+      "disabled": false,
+      "silenced": false,
+      "exec": "/usr/libexec/netdata/plugins.d/alarm-notify.sh",
+      "recipient": "sysadmin",
+      "source": "4@/usr/lib/netdata/conf.d/health.d/disks.conf",
+      "units": "%",
+      "info": "Disk /mnt/media space utilization",
+      "value_string": "97.1%",
+      "last_status_change": 1733839500,
+      "value": 97.1
+    }
+  }
+}

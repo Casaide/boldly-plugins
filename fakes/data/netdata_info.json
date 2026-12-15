@@ -1,0 +1,12 @@
+{
+  "version": "v1.44.3",
+  "uid": "0b6d0c1e-0000-4000-8000-000000000000",
+  "mirrored_hosts": ["nas"],
+  "os_name": "Debian GNU/Linux",
+  "os_version": "12 (bookworm)",
+  "kernel_name": "Linux",
+  "architecture": "x86_64",
+  "cores_total": "8",
+  "ram_total": "33554432000",
+  "alarms": { "normal": 52, "warning": 0, "critical": 0 }
+}
