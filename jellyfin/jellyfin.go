@@ -9,7 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/casaide/boldly/person"
+	"github.com/casaide/boldly/caller"
 	"io"
 	"net/http"
 	"net/url"
@@ -46,11 +46,11 @@ func (j *Jellyfin) Provides() []contract.CapabilityID {
 // its server key. A Boldly with no server key (the phone's) works only as people's own
 // accounts: someone who hasn't linked one is told to.
 func (j *Jellyfin) as(ctx context.Context) (http.Header, error) {
-	if t := person.Token(ctx, "jellyfin"); t != "" {
+	if t := caller.Token(ctx, "jellyfin"); t != "" {
 		return j.auth(t), nil
 	}
 	if j.cfg.APIKey == "" {
-		return nil, fmt.Errorf("jellyfin: %w", person.ErrNotLinked)
+		return nil, fmt.Errorf("jellyfin: %w", caller.ErrNotLinked)
 	}
 	return j.auth(j.cfg.APIKey), nil
 }
@@ -87,11 +87,11 @@ func (j *Jellyfin) auth(token string) http.Header {
 	return http.Header{"Authorization": {v}, "Accept": {"application/json"}, "Content-Type": {"application/json"}}
 }
 
-// relink turns a refused person's token into person.ErrRelink.
+// relink turns a refused person's token into caller.ErrRelink.
 func relink(ctx context.Context, err error) error {
 	var se *fetch.StatusError
-	if person.Token(ctx, "jellyfin") != "" && errors.As(err, &se) && se.Code == http.StatusUnauthorized {
-		return fmt.Errorf("jellyfin: %w", person.ErrRelink)
+	if caller.Token(ctx, "jellyfin") != "" && errors.As(err, &se) && se.Code == http.StatusUnauthorized {
+		return fmt.Errorf("jellyfin: %w", caller.ErrRelink)
 	}
 	return err
 }
@@ -106,28 +106,28 @@ func (j *Jellyfin) get(ctx context.Context, path string, v any) error {
 
 // Link trades a person's Jellyfin login for their user id and an access token, once.
 // Only the token is kept, by the caller; the password goes no further than this request.
-func (j *Jellyfin) Link(ctx context.Context, username, password string) (person.Link, error) {
+func (j *Jellyfin) Link(ctx context.Context, username, password string) (caller.Link, error) {
 	body, err := json.Marshal(map[string]string{"Username": username, "Pw": password})
 	if err != nil {
-		return person.Link{}, err
+		return caller.Link{}, err
 	}
 	out, err := fetch.Do(ctx, http.MethodPost, j.cfg.URL+"/Users/AuthenticateByName", j.auth(""), bytes.NewReader(body))
 	clear(body)
 	var se *fetch.StatusError
 	if errors.As(err, &se) && (se.Code == http.StatusUnauthorized || se.Code == http.StatusBadRequest) {
-		return person.Link{}, person.ErrLogin
+		return caller.Link{}, caller.ErrLogin
 	}
 	if err != nil {
-		return person.Link{}, err
+		return caller.Link{}, err
 	}
 	var res struct {
 		User        struct{ Id, Name string }
 		AccessToken string
 	}
 	if err := json.Unmarshal(out, &res); err != nil || res.AccessToken == "" || checkID("user", res.User.Id) != nil {
-		return person.Link{}, fmt.Errorf("jellyfin: unexpected answer to the login")
+		return caller.Link{}, fmt.Errorf("jellyfin: unexpected answer to the login")
 	}
-	return person.Link{ID: res.User.Id, Name: res.User.Name, Token: res.AccessToken}, nil
+	return caller.Link{ID: res.User.Id, Name: res.User.Name, Token: res.AccessToken}, nil
 }
 
 func (j *Jellyfin) Status(ctx context.Context) contract.ProviderStatus {
@@ -249,14 +249,14 @@ func (j *Jellyfin) sessions(ctx context.Context, transcodingOnly bool) ([]contra
 // asked to link theirs, never made someone else. A Boldly with no household (its owner alone)
 // acts as the configured user, else the first.
 func (j *Jellyfin) userID(ctx context.Context) (string, error) {
-	if id := person.Account(ctx, "jellyfin"); id != "" {
+	if id := caller.Account(ctx, "jellyfin"); id != "" {
 		if err := checkID("user", id); err != nil {
 			return "", err
 		}
 		return id, nil
 	}
-	if p, ok := person.From(ctx); ok && p.ID != person.Owner.ID {
-		return "", fmt.Errorf("jellyfin: %w", person.ErrNotLinked)
+	if p, ok := caller.From(ctx); ok && p.ID != caller.DefaultID {
+		return "", fmt.Errorf("jellyfin: %w", caller.ErrNotLinked)
 	}
 	if j.cfg.UserID != "" {
 		return j.cfg.UserID, nil

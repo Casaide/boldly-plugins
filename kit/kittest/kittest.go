@@ -11,9 +11,9 @@ import (
 	"github.com/casaide/subroutine/routine"
 )
 
-// Stations fails t unless p's manifest, with stations' routines, makes a catalog in which
+// Routines fails t unless p's manifest, with those routines, makes a catalog in which
 // every one of them loads.
-func Stations(t *testing.T, p provider.Provider, stations fs.FS) {
+func Routines(t *testing.T, p provider.Provider, routines fs.FS) {
 	t.Helper()
 	f, err := kit.Func(p)
 	if err != nil {
@@ -23,7 +23,7 @@ func Stations(t *testing.T, p provider.Provider, stations fs.FS) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := kit.Routines(stations)
+	r, err := kit.Routines(routines)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,9 +31,9 @@ func Stations(t *testing.T, p provider.Provider, stations fs.FS) {
 	if err != nil {
 		t.Fatalf("%v\n%s%s", err, m, r)
 	}
-	names, _ := fs.Glob(stations, "*.cue")
+	names, _ := fs.Glob(routines, "*.cue")
 	if len(names) == 0 {
-		t.Fatal("no stations")
+		t.Fatal("no routines")
 	}
 	for _, n := range names {
 		src, ok := c.Brought()[p.Name()+"/"+n]

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/casaide/boldly/person"
+	"github.com/casaide/boldly/caller"
 
 	"github.com/casaide/boldly-plugins/kit/contract"
 )
@@ -76,7 +76,7 @@ func NewRegistry(providers ...Provider) *Registry {
 // username and password, once, for the person's account id and a token to act as them.
 // The password is not kept.
 type Linker interface {
-	Link(ctx context.Context, username, password string) (person.Link, error)
+	Link(ctx context.Context, username, password string) (caller.Link, error)
 }
 
 // Providers are the registry's providers, in order.

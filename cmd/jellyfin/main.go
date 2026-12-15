@@ -7,4 +7,4 @@ import (
 	"github.com/casaide/boldly-plugins/kit"
 )
 
-func main() { kit.Main("jellyfin", jellyfin.Stations()) }
+func main() { kit.Main("jellyfin", jellyfin.Routines()) }

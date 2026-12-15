@@ -7,4 +7,4 @@ import (
 	"github.com/casaide/boldly-plugins/silverbullet"
 )
 
-func main() { kit.Main("silverbullet", silverbullet.Stations()) }
+func main() { kit.Main("silverbullet", silverbullet.Routines()) }
