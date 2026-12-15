@@ -2,8 +2,8 @@ cuelabs.dev/go/oci/ociregistry v0.0.0-20261026160121-545c0455168d h1:VQJY+iqMtWi
 cuelabs.dev/go/oci/ociregistry v0.0.0-20261026160121-545c0455168d/go.mod h1:ETJsQ880PrjcDPD/fN5ovoVEMYd6IzcWAuAESTZXLnU=
 cuelang.org/go v0.18.0 h1:iVbhmJbtt8cSwOabtdE4wW+BeupAxaPGaNblzRikQxI=
 cuelang.org/go v0.18.0/go.mod h1:9SkZwNtgzQ8wqecf7CK5ik7+IJ4kYWqrZj4qp6CUgqM=
-github.com/casaide/boldly v0.0.0-20261215113243-8ca0c342350e h1:U8r8f2K7VG9HOGhsau3YHmXYF9ZN/9xZKL6bGXfT/Hs=
-github.com/casaide/boldly v0.0.0-20261215113243-8ca0c342350e/go.mod h1:0ixTF8ukIFjhFRF+QUUrZmst+wCQQqZouQ/89TMvbU4=
+github.com/casaide/boldly v0.0.0-20261215141729-5a197453c3a3 h1:dHXwTURgJVyzOv9KvKnbk7MIr1leG9LAZdyh/aCFV2I=
+github.com/casaide/boldly v0.0.0-20261215141729-5a197453c3a3/go.mod h1:0ixTF8ukIFjhFRF+QUUrZmst+wCQQqZouQ/89TMvbU4=
 github.com/casaide/subroutine v0.0.0-20261215084655-cbb8a05c8a6e h1:5FmOI/iDwiw3nAWvX/ASQ7oLCopCTIlGOT9hX2jhLkg=
 github.com/casaide/subroutine v0.0.0-20261215084655-cbb8a05c8a6e/go.mod h1:cfGlNpNInzowfqmElfBfaV4zj8MQj8kOmJdYLvBEMv8=
 github.com/cockroachdb/apd/v3 v3.2.4-0.20261022180432-e9c7a71a8579 h1:MfyLhikFSi3TUFRRO4PL6It3r+poIFaaKgZ4hPjwB2A=
