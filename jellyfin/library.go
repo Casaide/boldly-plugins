@@ -31,7 +31,9 @@ type item struct {
 	Id, Name, Type, SeriesName, DateCreated, Overview string
 	PremiereDate, CameraMake, CameraModel, Album      string
 	Latitude, Longitude                               *float64
-	CollectionType, ParentId, Container               string
+	CollectionType, ParentId, Container, SeriesId     string
+	BackdropImageTags, ParentBackdropImageTags        []string
+	ParentBackdropItemId                              string
 	ProductionYear, ParentIndexNumber, IndexNumber    int
 	RunTimeTicks                                      int64
 	ImageTags                                         map[string]string
@@ -69,7 +71,8 @@ func (j *Jellyfin) media(it item) contract.MediaItem {
 		}
 	}
 	m.Image = poster(it.Id, it.ImageTags["Primary"])
-	m.Collection, m.Parent = it.CollectionType, it.ParentId
+	m.Wide = wide(it)
+	m.Collection, m.Parent, m.SeriesID = it.CollectionType, it.ParentId, it.SeriesId
 	if it.Type == "Photo" && m.Image != "" {
 		m.Picture = strings.Replace(m.Image, "/"+posterFile, "/"+pictureFile, 1)
 	}
@@ -134,6 +137,59 @@ func poster(id, tag string) string {
 }
 
 const fields = "Overview,DateCreated,MediaStreams,ParentId,Container"
+
+// wide is an item's 16:9 picture: an episode's or home video's own still, else its
+// backdrop, else its series' backdrop; "" when there is none.
+func wide(it item) string {
+	switch {
+	case (it.Type == "Episode" || it.Type == "Video") && it.ImageTags["Primary"] != "":
+		return poster(it.Id, it.ImageTags["Primary"])
+	case len(it.BackdropImageTags) > 0:
+		return backdrop(it.Id, it.BackdropImageTags[0])
+	case it.ParentBackdropItemId != "" && len(it.ParentBackdropImageTags) > 0 && validID.MatchString(it.ParentBackdropItemId):
+		return backdrop(it.ParentBackdropItemId, it.ParentBackdropImageTags[0])
+	}
+	return ""
+}
+
+func backdrop(id, tag string) string {
+	return StreamPrefix + id + "/" + backdropFile + "?tag=" + url.QueryEscape(tag)
+}
+
+// resume is carry on watching: what the person stopped part way through, latest first, then
+// the next episode of each series they finished one of. A series shows once, as the
+// episode they are part way through when there is one.
+func (j *Jellyfin) resume(ctx context.Context, limit int) ([]contract.MediaItem, error) {
+	user, err := j.userID(ctx)
+	if err != nil {
+		return nil, err
+	}
+	limit = cmp.Or(limit, 20)
+	q := url.Values{"userId": {user}, "Limit": {strconv.Itoa(limit)}, "MediaTypes": {"Video"}, "Fields": {"Overview,ParentId"}}
+	var started, next struct{ Items []item }
+	if err := j.get(ctx, "/UserItems/Resume?"+q.Encode(), &started); err != nil {
+		return nil, err
+	}
+	q.Del("MediaTypes")
+	q.Set("EnableResumable", "false")
+	if err := j.get(ctx, "/Shows/NextUp?"+q.Encode(), &next); err != nil {
+		return nil, err
+	}
+	out, series := []contract.MediaItem{}, map[string]bool{}
+	for _, it := range append(started.Items, next.Items...) {
+		if len(out) == limit {
+			break
+		}
+		if it.SeriesId != "" {
+			if series[it.SeriesId] {
+				continue
+			}
+			series[it.SeriesId] = true
+		}
+		out = append(out, j.media(it))
+	}
+	return out, nil
+}
 
 // list reads movies or series, or what one item holds: a series' seasons, a season's episodes.
 // total is how many match in all, when the page holds fewer.

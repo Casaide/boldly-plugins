@@ -171,6 +171,10 @@ type MediaItem struct {
 	Year int `json:"year,omitempty"`
 	// Poster image URL.
 	Image string `json:"image,omitempty"`
+	// A wide picture, 16:9: an episode's still, a film's backdrop. Empty when there is none.
+	Wide string `json:"wide,omitempty"`
+	// The series an episode belongs to.
+	SeriesID string `json:"seriesId,omitempty"`
 	// The picture itself, large, for a photo.
 	Picture string `json:"picture,omitempty"`
 	// What a library holds, as the provider names it: "movies", "tvshows", "homevideos".

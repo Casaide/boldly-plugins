@@ -292,3 +292,55 @@ func TestDirect(t *testing.T) {
 		t.Errorf("item = %+v", v.MediaItem)
 	}
 }
+
+// Carry on watching is what someone stopped part way through, latest first, then the next
+// episode of a series they finished one of; one card a series, each with a wide picture.
+func TestCarryOn(t *testing.T) {
+	j, _ := setup(t)
+	ctx := context.Background()
+	names := func() []string {
+		t.Helper()
+		v := do(t, j, contract.MediaResume, contract.LimitParams{})
+		var out []string
+		for _, m := range v.Media {
+			out = append(out, fmt.Sprintf("%s@%d", m.Title, m.Resume))
+		}
+		return out
+	}
+	v := do(t, j, contract.MediaResume, contract.LimitParams{})
+	if len(v.Media) != 1 || v.Media[0].ID != fakes.HalfLoop {
+		t.Fatalf("at first: %+v", v.Media)
+	}
+	m := v.Media[0]
+	if m.Resume != fakes.LeftOff || m.Minutes != 55 || m.Series != "Severance" || m.SeriesID != fakes.Severance || m.Season != 1 || m.Episode != 2 {
+		t.Errorf("half loop: %+v", m)
+	}
+	if m.Wide == "" || !strings.HasPrefix(m.Wide, StreamPrefix+fakes.HalfLoop+"/") {
+		t.Errorf("an episode's wide picture is its still: %q", m.Wide)
+	}
+
+	// Brazil stopped half way, later: it comes first.
+	film := brazil(t)
+	for _, ev := range []contract.PlayEvent{contract.PlayStart, contract.PlayStop} {
+		if _, err := j.Do(ctx, contract.MediaProgress, contract.MediaProgressParams{ID: film, Event: ev, At: 3600}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := names(); len(got) != 2 || got[0] != "Brazil@3600" || got[1] != "Half Loop@720" {
+		t.Errorf("after Brazil: %v", got)
+	}
+	// Half Loop watched to the end: the next one, the start of season 2, takes its place,
+	// not started yet; Severance shows once.
+	yes := true
+	if _, err := j.Do(ctx, contract.MediaUpdate, contract.MediaUpdateParams{ID: fakes.HalfLoop, Played: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(); len(got) != 2 || got[0] != "Brazil@3600" || got[1] != "Hello, Ms. Cobel@0" {
+		t.Errorf("after Half Loop: %v", got)
+	}
+	// A film's wide picture is its backdrop, served here.
+	v = do(t, j, contract.MediaResume, contract.LimitParams{Limit: 1})
+	if len(v.Media) != 1 || !strings.HasPrefix(v.Media[0].Wide, StreamPrefix+film+"/backdrop.jpg?tag=") {
+		t.Errorf("limit 1, film backdrop: %+v", v.Media)
+	}
+}

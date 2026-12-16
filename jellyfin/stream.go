@@ -22,6 +22,9 @@ const posterFile = "poster.jpg"
 // pictureFile is a photo, large: StreamPrefix{id}/picture.jpg?tag=T.
 const pictureFile = "picture.jpg"
 
+// backdropFile is an item's wide backdrop: StreamPrefix{id}/backdrop.jpg?tag=T.
+const backdropFile = "backdrop.jpg"
+
 // directFile is where Stream serves a video's file itself, for a browser that plays it as it is.
 const directFile = "file"
 
@@ -55,6 +58,10 @@ func (j *Jellyfin) Stream() http.Handler {
 				q.Set("maxHeight", "2160")
 			}
 			cache = "max-age=86400" // the tag changes when the picture does
+		case file == backdropFile:
+			upstream = j.cfg.URL + "/Items/" + id + "/Images/Backdrop/0"
+			q = url.Values{"tag": {r.URL.Query().Get("tag")}, "maxWidth": {"960"}}
+			cache = "max-age=86400"
 		case file == directFile:
 			// The file itself, a range at a time, as the browser asks: nothing is converted.
 			upstream = j.cfg.URL + "/Videos/" + id + "/stream"

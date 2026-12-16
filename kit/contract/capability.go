@@ -93,6 +93,9 @@ const (
 	PageRestore CapabilityID = "page.restore"
 	// Recently added media.
 	MediaLatest CapabilityID = "media.latest"
+	// What someone is part way through, then the next episode of series they are watching,
+	// latest first: one of each series.
+	MediaResume CapabilityID = "media.resume"
 	// The library, by type.
 	MediaList CapabilityID = "media.list"
 	// One media item with its tracks and stream.
@@ -545,6 +548,7 @@ var Specs = []struct {
 	{PageVersions, spec[PageParams]("Earlier versions", ValueVersions, false, false)},
 	{PageRestore, spec[PageRestoreParams]("Restore version", ValueVersion, true, false)},
 	{MediaLatest, spec[LimitParams]("Recently added", ValueMedia, false, false)},
+	{MediaResume, spec[LimitParams]("Carry on watching", ValueMedia, false, false)},
 	{MediaList, spec[MediaListParams]("Library", ValueMedia, false, false)},
 	{MediaGet, spec[IDParams]("Media item", ValueMediaItem, false, false)},
 	{MediaUpdate, spec[MediaUpdateParams]("Mark media", ValueNone, true, false)},

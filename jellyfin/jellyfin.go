@@ -38,7 +38,7 @@ func (j *Jellyfin) Name() string        { return "jellyfin" }
 func (j *Jellyfin) Configured() bool    { return j.cfg.URL != "" }
 func (j *Jellyfin) Poll() time.Duration { return 5 * time.Second }
 func (j *Jellyfin) Provides() []contract.CapabilityID {
-	return []contract.CapabilityID{contract.MediaLatest, contract.SessionList, contract.SessionPause, contract.SessionUnpause, contract.SessionStop,
+	return []contract.CapabilityID{contract.MediaLatest, contract.MediaResume, contract.SessionList, contract.SessionPause, contract.SessionUnpause, contract.SessionStop,
 		contract.MediaList, contract.MediaGet, contract.MediaUpdate, contract.MediaPlay, contract.MediaProgress, contract.MediaScan, contract.DeviceList}
 }
 
@@ -149,6 +149,9 @@ func (j *Jellyfin) Do(ctx context.Context, id contract.CapabilityID, params cont
 	switch id {
 	case contract.MediaLatest:
 		m, err := j.latest(ctx, params.(contract.LimitParams).Limit)
+		return contract.Value{Kind: contract.ValueMedia, Media: m}, err
+	case contract.MediaResume:
+		m, err := j.resume(ctx, params.(contract.LimitParams).Limit)
 		return contract.Value{Kind: contract.ValueMedia, Media: m}, err
 	case contract.SessionList:
 		s, err := j.sessions(ctx, params.(contract.SessionListParams).Transcoding)
