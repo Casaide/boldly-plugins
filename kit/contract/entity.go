@@ -209,6 +209,10 @@ type MediaItem struct {
 	Subtitles []Track `json:"subtitles,omitempty"`
 	// Path of an HLS stream of it on this Boldly server, for playing here. Only media.get fills it.
 	Stream string `json:"stream,omitempty"`
+	// Path of the file itself on this Boldly server, when an ordinary browser plays it as it
+	// is (MP4 or WebM holding H.264, VP9 or AV1 with AAC, MP3 or Opus): it starts at once and
+	// seeks anywhere, with no work for the server. Only media.get fills it.
+	Direct string `json:"direct,omitempty"`
 }
 
 // Track is an audio or subtitle track of a media item.

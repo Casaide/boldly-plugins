@@ -22,7 +22,11 @@ const posterFile = "poster.jpg"
 // pictureFile is a photo, large: StreamPrefix{id}/picture.jpg?tag=T.
 const pictureFile = "picture.jpg"
 
-// Stream serves an item's picture at StreamPrefix{id}/poster.jpg, and its HLS stream at StreamPrefix{id}/master.m3u8 (and the playlists and
+// directFile is where Stream serves a video's file itself, for a browser that plays it as it is.
+const directFile = "file"
+
+// Stream serves an item's picture at StreamPrefix{id}/poster.jpg, the file itself at
+// StreamPrefix{id}/file (with ranges, for MediaItem.Direct), and its HLS stream at StreamPrefix{id}/master.m3u8 (and the playlists and
 // segments it points to), adding the API key on the way to Jellyfin. The key is sent as a
 // header, never in a URL, and any key a playlist carries is stripped, so the browser never
 // sees it. master.m3u8 takes ?audio=N and ?sub=N to pick tracks; subtitles are burnt in so
@@ -51,6 +55,10 @@ func (j *Jellyfin) Stream() http.Handler {
 				q.Set("maxHeight", "2160")
 			}
 			cache = "max-age=86400" // the tag changes when the picture does
+		case file == directFile:
+			// The file itself, a range at a time, as the browser asks: nothing is converted.
+			upstream = j.cfg.URL + "/Videos/" + id + "/stream"
+			q = url.Values{"static": {"true"}, "MediaSourceId": {id}}
 		case file == "master.m3u8":
 			q = url.Values{
 				"MediaSourceId": {id}, "DeviceId": {"boldly-ui"}, "VideoCodec": {"h264"}, "AudioCodec": {"aac"},
