@@ -31,7 +31,7 @@ type item struct {
 	Id, Name, Type, SeriesName, DateCreated, Overview string
 	PremiereDate, CameraMake, CameraModel, Album      string
 	Latitude, Longitude                               *float64
-	CollectionType, ParentId                          string
+	CollectionType, ParentId, Container               string
 	ProductionYear, ParentIndexNumber, IndexNumber    int
 	RunTimeTicks                                      int64
 	ImageTags                                         map[string]string
@@ -40,11 +40,13 @@ type item struct {
 		PlaybackPositionTicks int64
 		LastPlayedDate        string
 	}
-	MediaStreams []struct {
-		Type, DisplayTitle, Language string
-		Index                        int
-		IsDefault                    bool
-	}
+	MediaStreams []mediaStream
+}
+
+type mediaStream struct {
+	Type, DisplayTitle, Language, Codec string
+	Index                               int
+	IsDefault                           bool
 }
 
 func (j *Jellyfin) media(it item) contract.MediaItem {
@@ -84,6 +86,44 @@ func (j *Jellyfin) media(it item) contract.MediaItem {
 	return m
 }
 
+// What every ordinary browser plays from the file as it is: anything else goes through HLS.
+var (
+	browserContainers = map[string]bool{"mp4": true, "m4v": true, "webm": true}
+	browserVideo      = map[string]bool{"h264": true, "vp9": true, "av1": true}
+	browserAudio      = map[string]bool{"aac": true, "mp3": true, "opus": true}
+)
+
+// browserPlays reports whether a browser plays the file itself: its container (Jellyfin may
+// list several names, "mov,mp4,m4a"), its video and its default audio track.
+func browserPlays(container string, streams []mediaStream) bool {
+	inBox := false
+	for _, c := range strings.Split(strings.ToLower(container), ",") {
+		inBox = inBox || browserContainers[strings.TrimSpace(c)]
+	}
+	if !inBox {
+		return false
+	}
+	video, audio, firstAudio := false, "", ""
+	for _, s := range streams {
+		switch s.Type {
+		case "Video":
+			if video || !browserVideo[strings.ToLower(s.Codec)] {
+				return false // more than one picture, or one a browser can't show
+			}
+			video = true
+		case "Audio":
+			if firstAudio == "" {
+				firstAudio = strings.ToLower(s.Codec)
+			}
+			if s.IsDefault {
+				audio = strings.ToLower(s.Codec)
+			}
+		}
+	}
+	audio = cmp.Or(audio, firstAudio)
+	return video && (audio == "" || browserAudio[audio])
+}
+
 // poster is where Boldly serves an item's picture, so a screen that can't reach Jellyfin, or
 // has no key for it, still shows it; "" when the item has none.
 func poster(id, tag string) string {
@@ -93,7 +133,7 @@ func poster(id, tag string) string {
 	return StreamPrefix + id + "/" + posterFile + "?tag=" + url.QueryEscape(tag)
 }
 
-const fields = "Overview,DateCreated,MediaStreams,ParentId"
+const fields = "Overview,DateCreated,MediaStreams,ParentId,Container"
 
 // list reads movies or series, or what one item holds: a series' seasons, a season's episodes.
 // total is how many match in all, when the page holds fewer.
@@ -197,6 +237,9 @@ func (j *Jellyfin) item(ctx context.Context, id string) (*contract.MediaItem, er
 	}
 	if it.Type == "Movie" || it.Type == "Episode" || it.Type == "Video" {
 		m.Stream = StreamPrefix + it.Id + "/master.m3u8"
+		if browserPlays(it.Container, it.MediaStreams) {
+			m.Direct = StreamPrefix + it.Id + "/" + directFile
+		}
 	}
 	return &m, nil
 }

@@ -74,8 +74,24 @@ func TestStream(t *testing.T) {
 	if code, body = get(StreamPrefix + id + "/hls1/main/0.ts"); code != 200 || body != "segment" {
 		t.Errorf("segment = %d %q", code, body)
 	}
+	// The file itself comes as it is, a range at a time: a browser starts it at once and seeks
+	// anywhere, and Jellyfin converts nothing.
+	req, _ := http.NewRequest("GET", srv.URL+StreamPrefix+id+"/file", nil)
+	req.Header.Set("Range", "bytes=4-8")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if res.StatusCode != http.StatusPartialContent || string(b) != "whole" || res.Header.Get("Content-Range") == "" || res.Header.Get("Content-Type") != "video/mp4" {
+		t.Errorf("file = %d %q %v", res.StatusCode, b, res.Header)
+	}
+	if q := fx.StreamQueries[len(fx.StreamQueries)-1]; !strings.Contains(q, "static=true") {
+		t.Errorf("file query = %q", q)
+	}
 	// The picture comes through Boldly with the key as a header, cacheable by its tag.
-	res, err := http.Get(srv.URL + StreamPrefix + id + "/poster.jpg?tag=3f1a9c")
+	res, err = http.Get(srv.URL + StreamPrefix + id + "/poster.jpg?tag=3f1a9c")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,6 +107,31 @@ func TestStream(t *testing.T) {
 	for _, q := range fx.StreamQueries {
 		if strings.Contains(strings.ToLower(q), "api") {
 			t.Errorf("key in a URL to Jellyfin: %q", q)
+		}
+	}
+}
+
+// A browser plays the file itself only when it can show the picture and hear the sound it
+// would start with; anything else goes through HLS.
+func TestBrowserPlays(t *testing.T) {
+	v := func(codec string) mediaStream { return mediaStream{Type: "Video", Codec: codec} }
+	a := func(codec string, def bool) mediaStream { return mediaStream{Type: "Audio", Codec: codec, IsDefault: def} }
+	for _, c := range []struct {
+		container string
+		streams   []mediaStream
+		want      bool
+	}{
+		{"mov,mp4,m4a,3gp,3g2,mj2", []mediaStream{v("h264"), a("aac", true)}, true},
+		{"mp4", []mediaStream{v("h264"), a("ac3", false), a("aac", true)}, true},
+		{"mp4", []mediaStream{v("h264"), a("ac3", true), a("aac", false)}, false},
+		{"mp4", []mediaStream{v("hevc"), a("aac", true)}, false},
+		{"webm", []mediaStream{v("vp9"), a("opus", false)}, true},
+		{"mkv", []mediaStream{v("h264"), a("aac", true)}, false},
+		{"mpeg", []mediaStream{v("mpeg2video"), a("ac3", true)}, false},
+		{"mp4", []mediaStream{a("aac", true)}, false},
+	} {
+		if got := browserPlays(c.container, c.streams); got != c.want {
+			t.Errorf("browserPlays(%q, %v) = %v", c.container, c.streams, got)
 		}
 	}
 }

@@ -283,3 +283,12 @@ func TestReportWithServerKey(t *testing.T) {
 		t.Error("stopped at the credits: not watched")
 	}
 }
+
+// A film a browser plays as it is says where its file is, beside its HLS stream.
+func TestDirect(t *testing.T) {
+	j, _ := setup(t)
+	v := do(t, j, contract.MediaGet, contract.IDParams{ID: fakes.HalfLoop})
+	if v.MediaItem == nil || v.MediaItem.Direct != StreamPrefix+fakes.HalfLoop+"/file" || v.MediaItem.Stream == "" {
+		t.Errorf("item = %+v", v.MediaItem)
+	}
+}
