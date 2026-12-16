@@ -99,6 +99,15 @@ func TestStream(t *testing.T) {
 	if res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/png" || res.Header.Get("Cache-Control") != "max-age=86400" {
 		t.Errorf("poster = %d %q %q", res.StatusCode, res.Header.Get("Content-Type"), res.Header.Get("Cache-Control"))
 	}
+	// So does a film's wide backdrop, for carry on watching.
+	res, err = http.Get(srv.URL + StreamPrefix + id + "/backdrop.jpg?tag=bd1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if q := fx.StreamQueries[len(fx.StreamQueries)-1]; res.StatusCode != 200 || res.Header.Get("Content-Type") != "image/png" || !strings.Contains(q, "maxWidth=960") {
+		t.Errorf("backdrop = %d %q, query %q", res.StatusCode, res.Header.Get("Content-Type"), q)
+	}
 	for _, bad := range []string{"nothex/master.m3u8", id + "/../../System/Info", id + "/a/b/c/d/e.ts", id + "/x?y"} {
 		if code, _ := get(StreamPrefix + bad); code != 404 {
 			t.Errorf("%s = %d", bad, code)

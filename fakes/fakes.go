@@ -273,6 +273,9 @@ type Report struct {
 	Paused                     bool
 }
 
+// Severance is a series of two seasons: Good News About Hell, Half Loop, then Hello, Ms. Cobel.
+const Severance = "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+
 // HalfLoop is a Severance episode everyone stopped 12 minutes into: something to continue.
 const HalfLoop = "5e5e000000000000000000000000000c"
 
@@ -459,12 +462,13 @@ func (f *Fixtures) library(jf *http.ServeMux) {
 	}
 	// children is what each series and season holds: Severance has two seasons of episodes.
 	children := func(user string) map[string][]map[string]any {
-		const severance = "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+		const severance = Severance
 		id := func(n int) string { return fmt.Sprintf("5e5e0000000000000000000000%06x", n) }
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		episode := func(n, season, ep int, name string) map[string]any {
-			return map[string]any{"Name": name, "Id": id(n), "Type": "Episode", "SeriesName": "Severance", "ParentIndexNumber": season, "ParentId": id(season),
+			return map[string]any{"Name": name, "Id": id(n), "Type": "Episode", "SeriesName": "Severance", "SeriesId": severance, "ParentIndexNumber": season, "ParentId": id(season),
+				"ImageTags":   map[string]string{"Primary": "still" + strconv.Itoa(n)},
 				"IndexNumber": ep, "Overview": "Fixture episode " + name + ".", "RunTimeTicks": 33_000_000_000,
 				"UserData": f.userData(user, id(n))}
 		}
@@ -496,7 +500,7 @@ func (f *Fixtures) library(jf *http.ServeMux) {
 	all := func(user string) []map[string]any {
 		items := latest(user)
 		for _, film := range Films() {
-			items = append(items, map[string]any{"Name": film.Name, "Id": film.ID, "Type": "Movie", "ProductionYear": 2000,
+			items = append(items, map[string]any{"Name": film.Name, "Id": film.ID, "Type": "Movie", "ProductionYear": 2000, "BackdropImageTags": []string{"bd" + film.ID[:6]},
 				"UserData": f.userData(user, film.ID), "Overview": "Fixture film " + film.Name + ".", "RunTimeTicks": 72_000_000_000})
 		}
 		sort.SliceStable(items, func(i, j int) bool {
@@ -540,6 +544,57 @@ func (f *Fixtures) library(jf *http.ServeMux) {
 			out = append(out, it)
 		}
 		writeJSON(w, map[string]any{"Items": out, "TotalRecordCount": total})
+	})
+	// Resume is what a person stopped part way through, latest first, as Jellyfin lists it.
+	jf.HandleFunc("GET /UserItems/Resume", func(w http.ResponseWriter, r *http.Request) {
+		user := r.URL.Query().Get("userId")
+		items := all(user)
+		for _, kids := range children(user) {
+			items = append(items, kids...)
+		}
+		f.mu.Lock()
+		out := []map[string]any{}
+		for _, it := range items {
+			id := it["Id"].(string)
+			if !f.played[user+"/"+id] && f.position(user, id) > 0 {
+				out = append(out, it)
+			}
+		}
+		last := func(it map[string]any) string {
+			s, _ := it["UserData"].(map[string]any)["LastPlayedDate"].(string)
+			return s
+		}
+		f.mu.Unlock()
+		sort.SliceStable(out, func(i, j int) bool { return last(out[i]) > last(out[j]) })
+		if n, _ := strconv.Atoi(r.URL.Query().Get("Limit")); n > 0 && len(out) > n {
+			out = out[:n]
+		}
+		writeJSON(w, map[string]any{"Items": out, "TotalRecordCount": len(out)})
+	})
+	// NextUp is the episode after the last one a person watched of each series; with
+	// EnableResumable=false, not one they are part way through.
+	jf.HandleFunc("GET /Shows/NextUp", func(w http.ResponseWriter, r *http.Request) {
+		user := r.URL.Query().Get("userId")
+		kids := children(user)
+		var eps []map[string]any
+		for _, season := range kids[Severance] {
+			eps = append(eps, kids[season["Id"].(string)]...)
+		}
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		out, seen := []map[string]any{}, -1
+		for i, ep := range eps {
+			if f.played[user+"/"+ep["Id"].(string)] {
+				seen = i
+			}
+		}
+		if seen >= 0 && seen+1 < len(eps) {
+			next := eps[seen+1]
+			if r.URL.Query().Get("EnableResumable") != "false" || f.position(user, next["Id"].(string)) == 0 {
+				out = append(out, next)
+			}
+		}
+		writeJSON(w, map[string]any{"Items": out, "TotalRecordCount": len(out)})
 	})
 	views := []map[string]any{
 		{"Name": "Films", "Id": "70000000000000000000000000000003", "Type": "CollectionFolder", "CollectionType": "movies"},
@@ -675,7 +730,7 @@ func (f *Fixtures) library(jf *http.ServeMux) {
 		w.WriteHeader(http.StatusNoContent)
 	})
 	// Pictures: a coloured PNG for any item with a tag, and the key must come as a header.
-	jf.HandleFunc("GET /Items/{id}/Images/Primary", func(w http.ResponseWriter, r *http.Request) {
+	jf.HandleFunc("GET /Items/{id}/Images/{kind...}", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.StreamQueries = append(f.StreamQueries, r.URL.RawQuery)
 		f.mu.Unlock()

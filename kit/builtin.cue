@@ -65,6 +65,7 @@ _present: {
 		"page.versions": {shape: "list", result: "version", items: "versions"}
 		"page.restore": {title: "Restore", on: "version", item: "version", row: true, confirm: true, fill: page: "${page}", undo: {verb: "page.restore", fill: {page: "${page}", version: "${id}", expect: "${after}"}}}
 		"media.latest": {shape: "list", result: "media", items: "media", params: limit?: int & >=1 & <=50}
+		"media.resume": {shape: "list", result: "media", items: "media", params: limit?: int & >=1 & <=50}
 		"media.list": {shape: "list", result: "media", items: "media", params: type?: "movie" | "series" | "episode" | "music" | "library"}
 		"media.get": {shape: "card", result: "media", items: "mediaItem", item: "id"}
 		"media.update": {item: "id", toggles: [
