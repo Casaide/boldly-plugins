@@ -140,7 +140,7 @@ func Scan(ctx context.Context, host string, deep bool) ([]Server, string, error)
 				out[i].Name = p.service + " on " + strconv.Itoa(p.port)
 				out[i].What = strings.TrimSpace("nmap: " + p.service + " " + p.version)
 			}
-			out[i].Reach = "tailnet"
+			out[i].Reach = reach(ip)
 		}()
 	}
 	wg.Wait()
