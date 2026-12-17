@@ -11,4 +11,7 @@ verbs: {
 	"wifi.check": {tier: "read", params: {}}
 	"wifi.scan": {title: "Wi-Fi around", tier: "read", shape: "list", result: "wifi", items: "networks"
 		params: seconds?: int & >=1 & <=10 | *5}
+	// The network this phone is joined to, read now (signal, channel, link speed). No scan, so it
+	// can be read many times a second: a still room keeps the signal steady, movement makes it flicker.
+	"wifi.link": {tier: "read", params: {}}
 }

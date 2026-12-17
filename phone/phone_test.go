@@ -55,7 +55,8 @@ func TestThePhonesVerbsJoinHelm(t *testing.T) {
 		"sound.mode": "sound", "sound.volume": "sound", "screen.get": "screen", "screen.awake": "screen",
 		"screen.brightness": "screen", "sensors.watch": "sensors", "sensors.take": "sensors", "sensors.stop": "sensors",
 		"bluetooth.watch": "bluetooth", "bluetooth.take": "bluetooth", "bluetooth.stop": "bluetooth",
-		"sound.watch": "sound", "sound.take": "sound", "sound.stop": "sound"} {
+		"sound.watch": "sound", "sound.take": "sound", "sound.stop": "sound",
+		"location.watch": "location", "location.take": "location", "location.stop": "location", "wifi.link": "wifi", "sound.echo": "sound"} {
 		if o, ok := cat.Owner(v); !ok || o.Adapter != owner {
 			t.Errorf("%s: %+v, %v", v, o, ok)
 		}
