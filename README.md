@@ -15,7 +15,7 @@ Plugins for [Boldly](https://github.com/casaide/boldly) and [Subroutine](https:/
 GOBIN=~/.local/share/subroutine/plugins go install github.com/casaide/boldly-plugins/cmd/...@main
 ```
 
-That puts a `jellyfin`, a `netdata` and a `silverbullet` executable in the folder `sub` and `boldly` both look in. Each is configured from the environment, with `<NAME>_URL` for its address and `<NAME>_CONFIG` for the rest, as JSON:
+That puts a `jellyfin`, a `netdata`, a `silverbullet` and a `survey` executable in the folder `sub` and `boldly` both look in. Each is configured from the environment, with `<NAME>_URL` for its address and `<NAME>_CONFIG` for the rest, as JSON:
 
 ```
 export JELLYFIN_URL=http://nas:8096 JELLYFIN_CONFIG='{"apiKey": "…"}'
@@ -39,6 +39,7 @@ The first line counts the critical alerts on the machine. The second opens the `
 | [`silverbullet`](silverbullet) | Pages as notes; tasks anywhere in the space, with due dates and tags; lists you can add to, tick, edit, reorder and delete from, with every change undoable from the page's earlier versions; collections kept as lists, such as a watch list | `notes` |
 | [`drives`](drives) | Free space on each drive, from any plugin that reports it (`df` over SSH, say, when Netdata's sandbox hides the real mounts) | |
 | [`probe`](probe) | Whether each service answers, and how fast | |
+| [`survey`](survey) | What a machine can do: its servers (named, with the plugin that can use each), tools, apps, and what its tailnet machines serve; any tool as a verb, so routines can be built on tools no plugin knows | `survey`, `nearby` |
 | [`web`](web) | Any website, through one real Chrome and the page's accessibility tree: open, look, read, follow, fill and press, by role and name rather than CSS selectors | |
 | [`webfin`](webfin) | Jellyfin again, learned by Claude from its web pages alone, with no API: proof that `web` can turn a site into verbs | `films`, `resume` |
 
