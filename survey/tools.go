@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -154,7 +155,23 @@ func version(ctx context.Context, path string, args []string) string {
 	cmd := exec.CommandContext(ctx, path, args...)
 	cmd.Stdin = nil
 	b, _ := cmd.CombinedOutput()
-	return firstLine(string(b))
+	return versionLine(string(b))
+}
+
+var hasVersion = regexp.MustCompile(`[0-9]+\.[0-9]+`)
+
+// versionLine is the first line of a tool's answer that gives a version, past any warnings.
+func versionLine(s string) string {
+	for _, l := range strings.Split(s, "\n") {
+		low := strings.ToLower(l)
+		if strings.Contains(low, "warn") || strings.Contains(low, "could not") || strings.Contains(low, "deprecat") || strings.Contains(low, "error") {
+			continue
+		}
+		if hasVersion.MatchString(l) {
+			return firstLine(l)
+		}
+	}
+	return ""
 }
 
 // Used says, for each tool and server, how Boldly can use it: a plugin that handles it, or

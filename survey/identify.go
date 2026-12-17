@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"html"
 	"io"
 	"net"
 	"net/http"
@@ -21,9 +22,11 @@ type Server struct {
 	Address string `json:"address"`
 	Port    int    `json:"port"`
 	// Reach says who can get to it: "this machine", "network" or "tailnet".
-	Reach   string `json:"reach,omitempty"`
-	Process string `json:"process,omitempty"`
-	What    string `json:"what,omitempty"`
+	Reach string `json:"reach,omitempty"`
+	// Bound are the addresses it listens on, when it is on this machine.
+	Bound   []string `json:"bound,omitempty"`
+	Process string   `json:"process,omitempty"`
+	What    string   `json:"what,omitempty"`
 	// Fits says how Boldly can use it: the plugin, and the address to give it.
 	Fits   string `json:"fits,omitempty"`
 	Plugin string `json:"plugin,omitempty"`
@@ -90,7 +93,7 @@ func Identify(ctx context.Context, host string, port int) Server {
 	case base != "":
 		s.Kind = "web"
 		if m := titleRE.FindStringSubmatch(paths["/"]); m != nil && strings.TrimSpace(m[1]) != "" {
-			s.Name = strings.Join(strings.Fields(m[1]), " ")
+			s.Name = strings.Join(strings.Fields(html.UnescapeString(m[1])), " ")
 		} else if server != "" {
 			s.Name = server
 		} else {
@@ -102,7 +105,21 @@ func Identify(ctx context.Context, host string, port int) Server {
 		s.Kind = "other"
 		s.What = "Says: " + firstLine(banner)
 	}
+	if s.Kind == "" && readBannerOK(ctx, addr) {
+		s.Kind = "other" // open, but says nothing we know
+	}
 	return s
+}
+
+// readBannerOK says whether anything accepts a connection at addr.
+func readBannerOK(ctx context.Context, addr string) bool {
+	d := net.Dialer{Timeout: 2 * time.Second}
+	c, err := d.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
 }
 
 // readBanner is what a server says first, for those that speak before being asked (SSH, VNC).

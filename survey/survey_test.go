@@ -152,3 +152,36 @@ func TestPlugin(t *testing.T) {
 		}
 	}
 }
+
+func TestAskAtLoopbackFirst(t *testing.T) {
+	got := askAt([]listener{{addr: "192.168.0.102"}, {addr: "fd7a:115c:a1e0::1"}, {addr: "127.0.0.1"}, {addr: "::"}})
+	want := []string{"127.0.0.1", "::1", "192.168.0.102", "fd7a:115c:a1e0::1"}
+	if strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestVersionLine(t *testing.T) {
+	for in, want := range map[string]string{
+		"Warning: could not connect to a running Ollama instance\nWarning: client version is 0.13.1\nollama version is 0.13.1": "ollama version is 0.13.1",
+		"WARNING: The convert command is deprecated in IMv7\nVersion: ImageMagick 7.1.2-8 Q16":                              "Version: ImageMagick 7.1.2-8 Q16",
+		"Warning: could not connect to a running Ollama instance": "",
+	} {
+		if got := versionLine(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestTitleEntities(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte("<title>&nbsp;/home</title>"))
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL)
+	host, p, _ := net.SplitHostPort(u.Host)
+	port, _ := strconv.Atoi(p)
+	if s := Identify(context.Background(), host, port); s.Name != "/home" {
+		t.Fatalf("%q", s.Name)
+	}
+}

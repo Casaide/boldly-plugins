@@ -155,27 +155,29 @@ func reach(addr string) string {
 
 var tailnet = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
 
-// Servers are this machine's listening ports, each asked what it is. Ports held by the same
-// program on several addresses are listed once.
+// Servers are this machine's listening ports, each asked what it is. A port bound to several
+// addresses is listed once: asked on loopback first (where most servers answer), then on its
+// other addresses, keeping the best answer; reach is the widest of its bindings.
 func Servers(ctx context.Context) []Server {
-	ls := Listening(ctx)
-	byPort := map[int]listener{}
-	for _, l := range ls {
-		cur, ok := byPort[l.port]
-		// The widest binding says who can reach it.
-		if !ok || rank(reach(l.addr)) > rank(reach(cur.addr)) {
-			if l.process == "" {
-				l.process = cur.process
-			}
-			byPort[l.port] = l
-		}
+	byPort := map[int][]listener{}
+	for _, l := range Listening(ctx) {
+		byPort[l.port] = append(byPort[l.port], l)
 	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var out []Server
 	sem := make(chan struct{}, 16)
-	for _, l := range byPort {
-		if l.port >= 32768 && l.port != 32400 && l.process == "" { // ephemeral, nobody's
+	for port, ls := range byPort {
+		process, widest := "", ""
+		for _, l := range ls {
+			if process == "" {
+				process = l.process
+			}
+			if widest == "" || rank(reach(l.addr)) > rank(widest) {
+				widest = reach(l.addr)
+			}
+		}
+		if port >= 32768 && port != 32400 && process == "" { // ephemeral, nobody's
 			continue
 		}
 		wg.Add(1)
@@ -183,27 +185,64 @@ func Servers(ctx context.Context) []Server {
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			host := l.addr
-			if ip := net.ParseIP(host); ip == nil || ip.IsUnspecified() {
-				host = "127.0.0.1"
-				if ip != nil && ip.To4() == nil {
-					host = "::1"
+			var best Server
+			for i, host := range askAt(ls) {
+				s := Identify(ctx, host, port)
+				if i == 0 || score(s) < score(best) {
+					best = s
+				}
+				if score(best) <= 1 {
+					break
 				}
 			}
-			s := Identify(ctx, host, l.port)
-			s.Reach = reach(l.addr)
-			s.Process = l.process
-			if s.Kind == "" && l.process != "" {
-				s.Name = l.process + " on " + strconv.Itoa(l.port)
+			best.Reach = widest
+			best.Process = process
+			for _, l := range ls {
+				best.Bound = append(best.Bound, l.addr)
+			}
+			if best.Kind == "" {
+				best.Kind = "other"
+				if process != "" {
+					best.Name = process + " on " + strconv.Itoa(port)
+				}
 			}
 			mu.Lock()
-			out = append(out, s)
+			out = append(out, best)
 			mu.Unlock()
 		}()
 	}
 	wg.Wait()
 	sortServers(out)
 	return out
+}
+
+// askAt are the addresses to ask a port on, loopback first.
+func askAt(ls []listener) []string {
+	var loop, other []string
+	seen := map[string]bool{}
+	add := func(to *[]string, h string) {
+		if !seen[h] {
+			seen[h] = true
+			*to = append(*to, h)
+		}
+	}
+	for _, l := range ls {
+		ip := net.ParseIP(l.addr)
+		switch {
+		case ip == nil:
+			add(&other, l.addr)
+		case ip.IsUnspecified() && ip.To4() != nil:
+			add(&loop, "127.0.0.1")
+		case ip.IsUnspecified():
+			add(&loop, "::1")
+			add(&loop, "127.0.0.1") // dual-stack sockets
+		case ip.IsLoopback():
+			add(&loop, l.addr)
+		default:
+			add(&other, l.addr)
+		}
+	}
+	return append(loop, other...)
 }
 
 func rank(r string) int {
@@ -216,19 +255,23 @@ func rank(r string) int {
 	return 0
 }
 
-// sortServers puts known servers first, those a plugin uses first of all, then by port.
-func sortServers(s []Server) {
-	score := func(x Server) int {
-		switch {
-		case x.Plugin != "":
-			return 0
-		case x.Kind != "" && x.Kind != "web" && x.Kind != "other":
-			return 1
-		case x.Kind == "web":
-			return 2
-		}
+// score ranks an answer: a server a plugin uses, a known one, a web page, anything else.
+func score(x Server) int {
+	switch {
+	case x.Plugin != "":
+		return 0
+	case x.Kind != "" && x.Kind != "web" && x.Kind != "other":
+		return 1
+	case x.Kind == "web":
+		return 2
+	case x.Kind == "other":
 		return 3
 	}
+	return 4
+}
+
+// sortServers puts known servers first, those a plugin uses first of all, then by port.
+func sortServers(s []Server) {
 	sort.Slice(s, func(i, j int) bool {
 		if a, b := score(s[i]), score(s[j]); a != b {
 			return a < b

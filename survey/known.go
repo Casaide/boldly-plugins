@@ -51,6 +51,10 @@ var Catalog = []Known{
 	{"VNC", "remote", []int{5900}, "", "rfb ", "Its screen, from elsewhere", "", ""},
 	{"File sharing (SMB)", "files", []int{445}, "", "", "Shared folders", "", ""},
 	{"MQTT", "home", []int{1883}, "", "", "Messages between home devices", "", ""},
+	{"DNS", "network", []int{53}, "", "", "Names for machines", "", ""},
+	{"Android bridge (adb)", "phone", []int{5037}, "", "", "Talks to Android phones and TVs plugged in or paired", "", ""},
+	{"Netdata metrics in (statsd)", "watch", []int{8125}, "", "", "Where programs send numbers for Netdata", "", ""},
+	{"ntfy", "notify", []int{2586}, "/v1/health", "healthy", "Notifications sent to phones", "", ""},
 }
 
 // Ports are every port the catalog names, for a scan of a machine from outside.
