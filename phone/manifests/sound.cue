@@ -17,4 +17,9 @@ verbs: {
 			stream: "media" | "ring" | "alarm" | "notification" | "call"
 			level:  int & >=0 & <=100
 		}}
+	// The microphone as an instrument: about 20 frames a second of loudness (dBFS), the strongest
+	// frequency and 48 log bands. Never the sound itself. Stops 15 s after the last take.
+	"sound.watch": {tier: "read", params: {}}
+	"sound.take": {tier: "read", params: {}}
+	"sound.stop": {tier: "read", params: {}}
 }

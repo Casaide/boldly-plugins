@@ -11,4 +11,9 @@ verbs: {
 	"bluetooth.check": {tier: "read", params: {}}
 	"bluetooth.scan": {title: "Bluetooth around", tier: "read", shape: "list", result: "bluetooth", items: "devices"
 		params: seconds?: int & >=1 & <=10 | *5}
+	// A continuous scan for instruments: take returns each device's signal samples since the last take.
+	// The scan stops by itself 15 s after the last take.
+	"bluetooth.watch": {tier: "read", params: {}}
+	"bluetooth.take": {tier: "read", params: {}}
+	"bluetooth.stop": {tier: "read", params: {}}
 }
