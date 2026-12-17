@@ -38,6 +38,7 @@ The first line counts the critical alerts on the machine. The second opens the `
 | [`netdata`](netdata) | Raised alerts, with acks and silences kept in a file you name (`"state"` in its config); CPU, load and RAM, now and over time; top processes; disks from their SMART counters, explained in words; RAID arrays and network links | `machine`, `alerts` |
 | [`silverbullet`](silverbullet) | Pages as notes; tasks anywhere in the space, with due dates and tags; lists you can add to, tick, edit, reorder and delete from, with every change undoable from the page's earlier versions; collections kept as lists, such as a watch list | `notes` |
 | [`drives`](drives) | Free space on each drive, from any plugin that reports it (`df` over SSH, say, when Netdata's sandbox hides the real mounts) | |
+| [`phone`](phone) | A phone as plugins: Wi-Fi, Bluetooth, NFC, speech, torch, location, sensors, sound, screen, battery, notifications. In process: on the phone (the Helm app) through its Bridge; anywhere else the verbs are known but run only on the phone | `phone`, `torch` |
 | [`probe`](probe) | Whether each service answers, and how fast | |
 | [`survey`](survey) | What a machine can do: its servers (named, with the plugin that can use each), tools, apps, and what its tailnet machines serve; any tool as a verb, so routines can be built on tools no plugin knows | `survey`, `nearby` |
 | [`web`](web) | Any website, through one real Chrome and the page's accessibility tree: open, look, read, follow, fill and press, by role and name rather than CSS selectors | |
