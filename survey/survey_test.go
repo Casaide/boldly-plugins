@@ -48,6 +48,7 @@ func TestRecognise(t *testing.T) {
 		{8096, "", map[string]string{"/": "<html>", "/System/Info/Public": `{"ProductName":"Jellyfin Server"}`}, "Jellyfin"},
 		{19999, "", map[string]string{"/": "", "/api/v1/info": `{"version":"v2","netdata"}`}, "Netdata"},
 		{22, "SSH-2.0-OpenSSH_9.6\r\n", nil, "SSH"},
+		{2222, "SSH-2.0-OpenSSH_9.6\r\n", nil, "SSH"},
 		{4040, "", map[string]string{"/": "<title>SilverBullet</title>"}, "SilverBullet"},
 	} {
 		k, ok := recognise(c.port, c.banner, c.paths)
@@ -164,8 +165,9 @@ func TestAskAtLoopbackFirst(t *testing.T) {
 func TestVersionLine(t *testing.T) {
 	for in, want := range map[string]string{
 		"Warning: could not connect to a running Ollama instance\nWarning: client version is 0.13.1\nollama version is 0.13.1": "ollama version is 0.13.1",
-		"WARNING: The convert command is deprecated in IMv7\nVersion: ImageMagick 7.1.2-8 Q16":                              "Version: ImageMagick 7.1.2-8 Q16",
-		"Warning: could not connect to a running Ollama instance": "",
+		"WARNING: The convert command is deprecated in IMv7\nVersion: ImageMagick 7.1.2-8 Q16":                                 "Version: ImageMagick 7.1.2-8 Q16",
+		"Warning: could not connect to a running Ollama instance":                                                              "",
+		"Warning: could not connect to a running Ollama instance\nWarning: client version is 0.13.1":                           "client version is 0.13.1",
 	} {
 		if got := versionLine(in); got != want {
 			t.Errorf("%q: got %q, want %q", in, got, want)
@@ -183,5 +185,14 @@ func TestTitleEntities(t *testing.T) {
 	port, _ := strconv.Atoi(p)
 	if s := Identify(context.Background(), host, port); s.Name != "/home" {
 		t.Fatalf("%q", s.Name)
+	}
+}
+
+func TestGone(t *testing.T) {
+	if gone("127.0.0.1") || gone("0.0.0.0") {
+		t.Error("loopback or any address counted as gone")
+	}
+	if !gone("192.0.2.77") {
+		t.Error("an address this machine doesn't have wasn't gone")
 	}
 }

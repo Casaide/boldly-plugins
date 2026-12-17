@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/hex"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -199,6 +200,10 @@ func Servers(ctx context.Context) []Server {
 			best.Process = process
 			for _, l := range ls {
 				best.Bound = append(best.Bound, l.addr)
+				if gone(l.addr) {
+					best.State = "warn"
+					best.What = strings.TrimSpace(best.What + fmt.Sprintf(" · Listens on %s, which this machine no longer has: devices looking for it there can't reach it.", l.addr))
+				}
 			}
 			if best.Kind == "" {
 				best.Kind = "other"
@@ -214,6 +219,25 @@ func Servers(ctx context.Context) []Server {
 	wg.Wait()
 	sortServers(out)
 	return out
+}
+
+// gone says addr is a specific address this machine doesn't have any more (a DHCP lease that
+// moved on while a server stayed bound to the old one).
+func gone(addr string) bool {
+	ip := net.ParseIP(addr)
+	if ip == nil || ip.IsUnspecified() || ip.IsLoopback() {
+		return false
+	}
+	have, err := net.InterfaceAddrs()
+	if err != nil {
+		return false
+	}
+	for _, a := range have {
+		if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
+			return false
+		}
+	}
+	return true
 }
 
 // askAt are the addresses to ask a port on, loopback first.

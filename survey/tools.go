@@ -171,6 +171,16 @@ func versionLine(s string) string {
 			return firstLine(l)
 		}
 	}
+	// Only warnings: one that names a version will do ("Warning: client version is 0.13.1").
+	for _, l := range strings.Split(s, "\n") {
+		if hasVersion.MatchString(l) {
+			_, after, found := strings.Cut(l, ":")
+			if !found {
+				after = l
+			}
+			return firstLine(after)
+		}
+	}
 	return ""
 }
 

@@ -111,7 +111,14 @@ func recognise(port int, text string, paths map[string]string) (Known, bool) {
 			return k, true
 		}
 	}
-	// Anywhere else: a known name in the front page.
+	// Anywhere else: a banner that gives it away (SSH on 2222), or a known name in the front page.
+	if text != "" {
+		for _, k := range Catalog {
+			if k.Path == "" && k.Match != "" && strings.HasPrefix(text, k.Match) {
+				return k, true
+			}
+		}
+	}
 	for _, k := range Catalog {
 		if k.Path != "" && k.Match != "" && len(k.Match) > 5 && strings.Contains(strings.ToLower(paths["/"]), k.Match) {
 			return k, true
