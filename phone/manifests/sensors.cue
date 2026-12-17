@@ -16,4 +16,10 @@ verbs: {
 	// steps since the phone started, and which way up it is. Steps need Physical activity allowed.
 	"sensors.read": {title: "Sensor readings", tier: "read", shape: "list", result: "reading", items: "readings"
 		params: seconds?: int & >=1 & <=5 | *2}
+	// Live streams for instruments: watch starts the named sensors (magnet, accel, gyro, gravity,
+	// linear, rotation, light, proximity, pressure) at hz; take drains what came since; stop ends.
+	// Streams stop by themselves 15 s after the last take.
+	"sensors.watch": {tier: "read", params: {sensors: string & =~"^[a-z,]+$", hz?: int & >=1 & <=100 | *25}}
+	"sensors.take": {tier: "read", params: {}}
+	"sensors.stop": {tier: "read", params: {}}
 }

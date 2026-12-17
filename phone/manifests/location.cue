@@ -16,4 +16,9 @@ verbs: {
 			precise?: bool | *true
 			seconds?: int & >=1 & <=20 | *10
 		}}
+	// Satellites as an instrument: each one heard (system, C/N0, elevation, azimuth, used) and
+	// the receiver's own fixes once a second. Needs precise location. Stops 15 s after the last take.
+	"location.watch": {tier: "read", params: {}}
+	"location.take": {tier: "read", params: {}}
+	"location.stop": {tier: "read", params: {}}
 }

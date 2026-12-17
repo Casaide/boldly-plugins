@@ -17,4 +17,15 @@ verbs: {
 			stream: "media" | "ring" | "alarm" | "notification" | "call"
 			level:  int & >=0 & <=100
 		}}
+	// The microphone as an instrument: about 20 frames a second of loudness (dBFS), the strongest
+	// frequency and 48 log bands. Never the sound itself. Stops 15 s after the last take.
+	"sound.watch": {tier: "read", params: {}}
+	"sound.take": {tier: "read", params: {}}
+	"sound.stop": {tier: "read", params: {}}
+	// Sonar: the speaker chirps 18-22 kHz and the microphone times the echoes. Gives echo strength
+	// by distance in 2 cm steps, the straight speaker-to-microphone path as zero. Nothing is kept.
+	"sound.echo": {tier: "read", params: {
+		pings?:  int & >=1 & <=10 | *5
+		metres?: number & >=0.5 & <=8 | *5
+	}}
 }
