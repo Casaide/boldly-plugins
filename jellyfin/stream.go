@@ -25,11 +25,15 @@ const pictureFile = "picture.jpg"
 // backdropFile is an item's wide backdrop: StreamPrefix{id}/backdrop.jpg?tag=T.
 const backdropFile = "backdrop.jpg"
 
+// tvFile is where Stream serves a video as one stream a TV plays: StreamPrefix{id}/tv.
+const tvFile = "tv"
+
 // directFile is where Stream serves a video's file itself, for a browser that plays it as it is.
 const directFile = "file"
 
 // Stream serves an item's picture at StreamPrefix{id}/poster.jpg, the file itself at
-// StreamPrefix{id}/file (with ranges, for MediaItem.Direct), and its HLS stream at StreamPrefix{id}/master.m3u8 (and the playlists and
+// StreamPrefix{id}/file (with ranges, for MediaItem.Direct), one stream for a TV at
+// StreamPrefix{id}/tv (?start=S), and its HLS stream at StreamPrefix{id}/master.m3u8 (and the playlists and
 // segments it points to), adding the API key on the way to Jellyfin. The key is sent as a
 // header, never in a URL, and any key a playlist carries is stripped, so the browser never
 // sees it. master.m3u8 takes ?audio=N and ?sub=N to pick tracks; subtitles are burnt in so
@@ -66,6 +70,25 @@ func (j *Jellyfin) Stream() http.Handler {
 			// The file itself, a range at a time, as the browser asks: nothing is converted.
 			upstream = j.cfg.URL + "/Videos/" + id + "/stream"
 			q = url.Values{"static": {"true"}, "MediaSourceId": {id}}
+		case file == tvFile:
+			// One stream made as it goes, MPEG-TS with H.264 and AAC, as every TV that's sent
+			// a video (DLNA) plays it. Jellyfin copies a picture or sound that already fits,
+			// so most films only change box. It can't seek: ?start=S makes it from S seconds.
+			upstream = j.cfg.URL + "/Videos/" + id + "/stream.ts"
+			q = url.Values{
+				"MediaSourceId": {id}, "DeviceId": {"boldly-tv"}, "Container": {"ts"}, "VideoCodec": {"h264"},
+				"AudioCodec": {"aac"}, "TranscodingMaxAudioChannels": {"2"}, "BreakOnNonKeyFrames": {"true"},
+				"VideoBitrate": {"7808000"}, "AudioBitrate": {"192000"}, "MaxStreamingBitrate": {"8000000"},
+			}
+			if s, err := strconv.Atoi(r.URL.Query().Get("start")); err == nil && s > 0 {
+				q.Set("StartTimeTicks", strconv.FormatInt(int64(s)*10_000_000, 10))
+			}
+			if ps := r.URL.Query().Get("ps"); validID.MatchString(ps) {
+				q.Set("PlaySessionId", ps)
+			}
+			if n, err := strconv.Atoi(r.URL.Query().Get("audio")); err == nil && n >= 0 {
+				q.Set("AudioStreamIndex", strconv.Itoa(n))
+			}
 		case file == "master.m3u8":
 			q = url.Values{
 				"MediaSourceId": {id}, "DeviceId": {"boldly-ui"}, "VideoCodec": {"h264"}, "AudioCodec": {"aac"},
