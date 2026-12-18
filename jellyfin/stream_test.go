@@ -90,6 +90,15 @@ func TestStream(t *testing.T) {
 	if q := fx.StreamQueries[len(fx.StreamQueries)-1]; !strings.Contains(q, "static=true") {
 		t.Errorf("file query = %q", q)
 	}
+	// A TV gets one stream it plays, made from where it was asked to start, with the
+	// player's session, so stopping ends the transcode.
+	if code, body = get(StreamPrefix + id + "/tv?start=754&ps=" + ps + "&audio=1"); code != 200 || body != "segment" {
+		t.Errorf("tv = %d %q", code, body)
+	}
+	if q := fx.StreamQueries[len(fx.StreamQueries)-1]; !strings.Contains(q, "StartTimeTicks=7540000000") || !strings.Contains(q, "DeviceId=boldly-tv") ||
+		!strings.Contains(q, "VideoCodec=h264") || !strings.Contains(q, "PlaySessionId="+ps) || !strings.Contains(q, "AudioStreamIndex=1") || strings.Contains(q, "static") {
+		t.Errorf("tv query = %q", q)
+	}
 	// The picture comes through Boldly with the key as a header, cacheable by its tag.
 	res, err = http.Get(srv.URL + StreamPrefix + id + "/poster.jpg?tag=3f1a9c")
 	if err != nil {
@@ -124,7 +133,9 @@ func TestStream(t *testing.T) {
 // would start with; anything else goes through HLS.
 func TestBrowserPlays(t *testing.T) {
 	v := func(codec string) mediaStream { return mediaStream{Type: "Video", Codec: codec} }
-	a := func(codec string, def bool) mediaStream { return mediaStream{Type: "Audio", Codec: codec, IsDefault: def} }
+	a := func(codec string, def bool) mediaStream {
+		return mediaStream{Type: "Audio", Codec: codec, IsDefault: def}
+	}
 	for _, c := range []struct {
 		container string
 		streams   []mediaStream

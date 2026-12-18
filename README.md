@@ -34,9 +34,10 @@ The first line counts the critical alerts on the machine. The second opens the `
 
 | Plugin | What it can do | Routines it brings |
 | :-- | :-- | :-- |
-| [`jellyfin`](jellyfin) | Films, series, music, home videos and photos; what's playing where, with pause, resume and stop; play on a TV; watched, favourites and resume points per person; streams that go through the host, so a phone plays without reaching Jellyfin itself | `media` |
+| [`jellyfin`](jellyfin) | Films, series, music, home videos and photos; what's playing where, with pause, resume and stop; play on a TV; watched, favourites and resume points per person; streams that go through the host, so a phone plays without reaching Jellyfin itself, and one stream made for a TV (`tv`) | `media` |
 | [`netdata`](netdata) | Raised alerts, with acks and silences kept in a file you name (`"state"` in its config); CPU, load and RAM, now and over time; top processes; disks from their SMART counters, explained in words; RAID arrays and network links | `machine`, `alerts` |
 | [`silverbullet`](silverbullet) | Pages as notes; tasks anywhere in the space, with due dates and tags; lists you can add to, tick, edit, reorder and delete from, with every change undoable from the page's earlier versions; collections kept as lists, such as a watch list | `notes` |
+| [`cast`](cast) | The TVs on the local network that play streams (DLNA, built into most Samsung, LG, Sony and Panasonic TVs, no app needed): find them, send one a video, pause, seek, stop and follow it. The video goes through this device, so a TV plays from a house it can't reach. In process: `cast.New(opts).Plugin()` | |
 | [`drives`](drives) | Free space on each drive, from any plugin that reports it (`df` over SSH, say, when Netdata's sandbox hides the real mounts) | |
 | [`phone`](phone) | A phone as plugins: Wi-Fi, Bluetooth, NFC, speech, torch, location, sensors, sound, screen, battery, notifications. In process: on the phone (the Helm app) through its Bridge; anywhere else the verbs are known but run only on the phone | `phone`, `torch` |
 | [`probe`](probe) | Whether each service answers, and how fast | |
