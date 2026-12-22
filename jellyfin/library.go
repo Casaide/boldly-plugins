@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -156,9 +157,10 @@ func backdrop(id, tag string) string {
 	return StreamPrefix + id + "/" + backdropFile + "?tag=" + url.QueryEscape(tag)
 }
 
-// resume is carry on watching: what the person stopped part way through, latest first, then
-// the next episode of each series they finished one of. A series shows once, as the
-// episode they are part way through when there is one.
+// resume is carry on watching, what the person watched last first: films and videos they
+// stopped part way through, and each series once, going on from the episode they watched
+// last. That is the episode itself while it isn't finished, even one barely begun, else the
+// one after it; an earlier episode left half way doesn't hold the series back.
 func (j *Jellyfin) resume(ctx context.Context, limit int) ([]contract.MediaItem, error) {
 	user, err := j.userID(ctx)
 	if err != nil {
@@ -166,7 +168,7 @@ func (j *Jellyfin) resume(ctx context.Context, limit int) ([]contract.MediaItem,
 	}
 	limit = cmp.Or(limit, 20)
 	q := url.Values{"userId": {user}, "Limit": {strconv.Itoa(limit)}, "MediaTypes": {"Video"}, "Fields": {"Overview,ParentId"}}
-	var started, next struct{ Items []item }
+	var started, next, recent struct{ Items []item }
 	if err := j.get(ctx, "/UserItems/Resume?"+q.Encode(), &started); err != nil {
 		return nil, err
 	}
@@ -175,20 +177,56 @@ func (j *Jellyfin) resume(ctx context.Context, limit int) ([]contract.MediaItem,
 	if err := j.get(ctx, "/Shows/NextUp?"+q.Encode(), &next); err != nil {
 		return nil, err
 	}
-	out, series := []contract.MediaItem{}, map[string]bool{}
-	for _, it := range append(started.Items, next.Items...) {
-		if len(out) == limit {
-			break
+	q = url.Values{"Recursive": {"true"}, "IncludeItemTypes": {"Episode"}, "SortBy": {"DatePlayed"}, "SortOrder": {"Descending"},
+		"Limit": {"100"}, "EnableTotalRecordCount": {"false"}, "Fields": {"Overview,ParentId"}}
+	if err := j.get(ctx, "/Users/"+user+"/Items?"+q.Encode(), &recent); err != nil {
+		return nil, err
+	}
+	last := map[string]contract.MediaItem{} // the episode of each series watched last
+	for _, it := range recent.Items {
+		m := j.media(it)
+		if _, ok := last[m.SeriesID]; !ok && m.SeriesID != "" && m.LastPlayed != nil {
+			last[m.SeriesID] = m
 		}
-		if it.SeriesId != "" {
-			if series[it.SeriesId] {
+	}
+	// What comes first for a series is what shows: an unfinished last one, then the next
+	// after a finished one, then whatever was left part way.
+	var all []contract.MediaItem
+	for _, m := range last {
+		if !m.Played {
+			all = append(all, m)
+		}
+	}
+	for _, it := range next.Items {
+		m := j.media(it)
+		if l, ok := last[m.SeriesID]; ok {
+			m.LastPlayed = l.LastPlayed // as recent as the one that led to it
+		}
+		all = append(all, m)
+	}
+	for _, it := range started.Items {
+		all = append(all, j.media(it))
+	}
+	out, series := []contract.MediaItem{}, map[string]bool{}
+	for _, m := range all {
+		if m.SeriesID != "" {
+			if series[m.SeriesID] {
 				continue
 			}
-			series[it.SeriesId] = true
+			series[m.SeriesID] = true
 		}
-		out = append(out, j.media(it))
+		out = append(out, m)
 	}
-	return out, nil
+	slices.SortStableFunc(out, func(a, b contract.MediaItem) int { return when(b).Compare(when(a)) })
+	return out[:min(limit, len(out))], nil
+}
+
+// when is when an item was last played, the zero time when nobody knows.
+func when(m contract.MediaItem) time.Time {
+	if m.LastPlayed == nil {
+		return time.Time{}
+	}
+	return *m.LastPlayed
 }
 
 // list reads movies or series, or what one item holds: a series' seasons, a season's episodes.
@@ -361,7 +399,8 @@ var reports = map[contract.PlayEvent]string{
 // progress reports a player's place to Jellyfin as the person watching, who then finds it
 // on every screen; Jellyfin marks the item watched when it stops near the end. Boldly acting
 // with its server key is no Jellyfin person, and Jellyfin keeps nothing for it, so the place
-// is then also written to the user Boldly acts as, the way Jellyfin would keep it.
+// is then also written to the user Boldly acts as, the way Jellyfin would keep it: with when
+// it was, or Jellyfin wouldn't know which of two episodes they watched last.
 func (j *Jellyfin) progress(ctx context.Context, p contract.MediaProgressParams) error {
 	if err := checkID("item", p.ID); err != nil {
 		return err
@@ -387,14 +426,17 @@ func (j *Jellyfin) progress(ctx context.Context, p contract.MediaProgressParams)
 	if err := j.sendJSON(ctx, http.MethodPost, path, body); err != nil {
 		return err
 	}
-	if caller.Token(ctx, "jellyfin") != "" || p.Event == contract.PlayStart {
+	if caller.Token(ctx, "jellyfin") != "" {
 		return nil
 	}
 	user, err := j.userID(ctx)
 	if err != nil {
 		return err
 	}
-	data := map[string]any{"PlaybackPositionTicks": ticks}
+	data := map[string]any{"LastPlayedDate": time.Now().UTC().Format("2006-01-02T15:04:05.0000000Z")}
+	if p.Event != contract.PlayStart { // a start says when, not where: their place is kept
+		data["PlaybackPositionTicks"] = ticks
+	}
 	if p.Event == contract.PlayStop {
 		m, err := j.item(ctx, p.ID)
 		if err != nil {

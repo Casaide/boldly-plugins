@@ -520,6 +520,23 @@ func (f *Fixtures) library(jf *http.ServeMux) {
 			writeJSON(w, map[string]any{"Items": kids})
 			return
 		}
+		if q.Get("IncludeItemTypes") == "Episode" && q.Get("SortBy") == "DatePlayed" { // what was watched last, first
+			eps := []map[string]any{}
+			for _, kids := range children(r.PathValue("user")) {
+				for _, it := range kids {
+					if it["Type"] == "Episode" {
+						eps = append(eps, it)
+					}
+				}
+			}
+			last := func(it map[string]any) string {
+				s, _ := it["UserData"].(map[string]any)["LastPlayedDate"].(string)
+				return s
+			}
+			sort.SliceStable(eps, func(i, j int) bool { return last(eps[i]) > last(eps[j]) })
+			writeJSON(w, map[string]any{"Items": eps})
+			return
+		}
 		from, before := strings.ToLower(q.Get("NameStartsWithOrGreater")), strings.ToLower(q.Get("NameLessThan"))
 		term := strings.ToLower(q.Get("SearchTerm"))
 		var ids []string
@@ -707,6 +724,7 @@ func (f *Fixtures) library(jf *http.ServeMux) {
 		var in struct {
 			PlaybackPositionTicks *int64
 			Played                *bool
+			LastPlayedDate        *time.Time
 		}
 		user := r.URL.Query().Get("userId")
 		if err := json.NewDecoder(r.Body).Decode(&in); err != nil || user == "" {
@@ -715,7 +733,9 @@ func (f *Fixtures) library(jf *http.ServeMux) {
 		}
 		f.mu.Lock()
 		key := user + "/" + r.PathValue("id")
-		f.lastPlayed[key] = time.Now().UTC()
+		if in.LastPlayedDate != nil { // as Jellyfin: only what's said is changed
+			f.lastPlayed[key] = *in.LastPlayedDate
+		}
 		if in.PlaybackPositionTicks != nil {
 			f.positions[key] = *in.PlaybackPositionTicks
 		}

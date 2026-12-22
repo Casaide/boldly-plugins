@@ -293,6 +293,39 @@ func TestDirect(t *testing.T) {
 	}
 }
 
+// An episode left half way doesn't hold its series back: once they go on to another, that is
+// the one to carry on with, however little of it they've seen, then the one after it.
+func TestCarryOnFollowsTheLastWatched(t *testing.T) {
+	j, _ := setup(t)
+	says := func(want string) {
+		t.Helper()
+		v := do(t, j, contract.MediaResume, contract.LimitParams{})
+		if len(v.Media) != 1 {
+			t.Fatalf("want %s alone: %+v", want, v.Media)
+		}
+		if got := fmt.Sprintf("%s@%d", v.Media[0].Title, v.Media[0].Resume); got != want {
+			t.Errorf("carries on with %s, want %s", got, want)
+		}
+	}
+	at := func(id string, ev contract.PlayEvent, sec int) {
+		t.Helper()
+		if _, err := j.Do(context.Background(), contract.MediaProgress, contract.MediaProgressParams{ID: id, Event: ev, At: sec}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	says("Half Loop@720") // season 1, episode 2, left part way
+	const cobel, first = "5e5e0000000000000000000000000015", "5e5e000000000000000000000000000b"
+	at(cobel, contract.PlayStart, 0) // on to the next
+	says("Hello, Ms. Cobel@0")
+	at(cobel, contract.PlayStop, 1500)
+	says("Hello, Ms. Cobel@1500")
+	at(fakes.HalfLoop, contract.PlayStart, 720) // back to the one they left: its place is still there
+	says("Half Loop@720")
+	at(first, contract.PlayStart, 0)
+	at(first, contract.PlayStop, 3290) // the first one, to its end: nothing new follows, so what's part way does
+	says("Half Loop@720")
+}
+
 // Carry on watching is what someone stopped part way through, latest first, then the next
 // episode of a series they finished one of; one card a series, each with a wide picture.
 func TestCarryOn(t *testing.T) {
