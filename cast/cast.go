@@ -196,8 +196,10 @@ func (c *Caster) Play(ctx context.Context, p PlayParams) (Status, error) {
 		title = "Video"
 	}
 	act(ctx, c.client, tv.control, "Stop") // whatever it was playing; a TV with nothing says no
-	if _, err := act(ctx, c.client, tv.control, "SetAVTransportURI", [2]string{"CurrentURI", link},
-		[2]string{"CurrentURIMetaData", didl(title, link, mime, seekable)}); err != nil {
+	if err := setURI(ctx, c.client, tv.control, link, didl(title, link, mime, seekable)); err != nil {
+		if why := c.relay.problem(); why != "" {
+			err = fmt.Errorf("%w (%s)", err, why) // the TV tried the video and couldn't get it
+		}
 		c.relay.clear()
 		return Status{}, err
 	}

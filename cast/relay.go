@@ -27,6 +27,28 @@ type feed struct {
 	token, src, mime string
 	seekable         bool
 	tv               string // the TV's address: nobody else is served
+
+	mu      sync.Mutex
+	trouble string // what went wrong fetching it last, if anything
+}
+
+func (f *feed) fail(why string) {
+	f.mu.Lock()
+	f.trouble = why
+	f.mu.Unlock()
+}
+
+// problem is what went wrong passing the video on, if anything.
+func (r *relay) problem() string {
+	r.mu.Lock()
+	f := r.feed
+	r.mu.Unlock()
+	if f == nil {
+		return ""
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.trouble
 }
 
 // listen starts the relay, once, on every interface: the TV comes in on the local network's.
@@ -98,10 +120,16 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	}
 	res, err := r.client.Do(up)
 	if err != nil {
+		f.fail("this phone can't reach the video: " + err.Error())
 		http.Error(w, "the video can't be reached", http.StatusBadGateway)
 		return
 	}
 	defer res.Body.Close()
+	if res.StatusCode >= 400 {
+		f.fail("home answered " + res.Status + " for the video")
+	} else {
+		f.fail("")
+	}
 	for _, h := range []string{"Content-Length", "Content-Range", "Accept-Ranges", "Last-Modified", "ETag"} {
 		if v := res.Header.Get(h); v != "" && (f.seekable || h != "Accept-Ranges") {
 			w.Header().Set(h, v)
@@ -121,9 +149,10 @@ func (r *relay) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 
 // features is how the stream is served, as DLNA says it: DLNA.ORG_OP=01 says the file can
 // be asked for by range (seeking); a stream made as it goes can't (OP=00), and is converted (CI=1).
+// FLAGS are left out: they claim more than is known of the bytes, and a TV may refuse them.
 func features(seekable bool) string {
 	if seekable {
-		return "DLNA.ORG_OP=01;DLNA.ORG_CI=0;DLNA.ORG_FLAGS=01500000000000000000000000000000"
+		return "DLNA.ORG_OP=01;DLNA.ORG_CI=0"
 	}
-	return "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000"
+	return "DLNA.ORG_OP=00;DLNA.ORG_CI=1"
 }

@@ -32,6 +32,11 @@ type fakeTV struct {
 	at      int
 	got     []byte // what it fetched of the video
 	header  http.Header
+
+	// picky refuses metadata sent escaped as UPnP says, as some Samsungs do; checks fetches
+	// the video before it says yes, and refuses with 716 if it can't have it.
+	picky, checks bool
+	sets          []string // each SetAVTransportURI as it came
 }
 
 func newTV(t *testing.T) *fakeTV {
@@ -62,6 +67,23 @@ func (tv *fakeTV) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} `xml:"Body"`
 	}
 	b, _ := io.ReadAll(r.Body)
+	if strings.Contains(string(b), "SetAVTransportURI") {
+		tv.mu.Lock()
+		tv.sets = append(tv.sets, string(b))
+		picky, checks := tv.picky, tv.checks
+		tv.mu.Unlock()
+		if picky && strings.Contains(string(b), "&#34;") {
+			fault(w, "402", "Invalid Args")
+			return
+		}
+		if checks {
+			uri := string(b)[strings.Index(string(b), "<CurrentURI>")+12 : strings.Index(string(b), "</CurrentURI>")]
+			if res, err := http.Get(strings.ReplaceAll(uri, "&amp;", "&")); err != nil || res.StatusCode != 200 {
+				fault(w, "716", "Resource not found")
+				return
+			}
+		}
+	}
 	if err := xml.Unmarshal(b, &env); err != nil {
 		http.Error(w, err.Error(), 500)
 		return
@@ -81,8 +103,7 @@ func (tv *fakeTV) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		tv.state = "STOPPED"
 	case "Play":
 		if tv.uri == "" {
-			w.WriteHeader(500)
-			io.WriteString(w, `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault><detail><UPnPError><errorCode>701</errorCode><errorDescription>Transition not available</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>`)
+			fault(w, "701", "Transition not available")
 			return
 		}
 		tv.state = "PLAYING"
@@ -100,6 +121,45 @@ func (tv *fakeTV) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	fmt.Fprintf(w, `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><u:%sResponse xmlns:u="%s">%s</u:%sResponse></s:Body></s:Envelope>`,
 		action, avTransport, reply, action)
+}
+
+func fault(w http.ResponseWriter, code, why string) {
+	w.WriteHeader(500)
+	fmt.Fprintf(w, `<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body><s:Fault><detail><UPnPError><errorCode>%s</errorCode><errorDescription>%s</errorDescription></UPnPError></detail></s:Fault></s:Body></s:Envelope>`, code, why)
+}
+
+// A Samsung that refuses the metadata as UPnP escapes it (402 Invalid Args) takes it the
+// way it wants, and plays.
+func TestASamsungThatRefusesEscapedMetadataStillPlays(t *testing.T) {
+	tv, home := newTV(t), video(t)
+	tv.picky = true
+	c := caster(t, tv, home)
+	ctx := context.Background()
+	c.Find(ctx, time.Second)
+	if _, err := c.Play(ctx, PlayParams{To: "0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d", URL: home.URL + "/stream/jellyfin/abc/file", Title: "Eragon (2006)"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := tv.fetched(t); string(got) != "moov-and-the-rest" {
+		t.Fatalf("TV got %q", got)
+	}
+	tv.mu.Lock()
+	defer tv.mu.Unlock()
+	if len(tv.sets) != 2 || !strings.Contains(tv.sets[1], `&lt;DIDL-Lite xmlns="urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/"`) || !strings.Contains(tv.meta, "Eragon (2006)") {
+		t.Fatalf("sets %q, meta %s", tv.sets, tv.meta)
+	}
+}
+
+// A TV that can't get the video says so, and why: here home doesn't have it.
+func TestATVThatCantGetTheVideoSaysWhy(t *testing.T) {
+	tv, home := newTV(t), video(t)
+	tv.checks = true
+	c := caster(t, tv, home)
+	ctx := context.Background()
+	c.Find(ctx, time.Second)
+	_, err := c.Play(ctx, PlayParams{To: "0a1b2c3d-4e5f-6a7b-8c9d-0e1f2a3b4c5d", URL: home.URL + "/stream/jellyfin/nope/file"})
+	if err == nil || !strings.Contains(err.Error(), "716") || !strings.Contains(err.Error(), "home answered 404") {
+		t.Fatalf("err = %v", err)
+	}
 }
 
 func (tv *fakeTV) fetch(u string) {
