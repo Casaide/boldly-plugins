@@ -211,6 +211,9 @@ type MediaItem struct {
 	Audio []Track `json:"audio,omitempty"`
 	// Subtitle tracks to choose from when playing here. Only media.get fills it.
 	Subtitles []Track `json:"subtitles,omitempty"`
+	// The picture's shape as shown, width over height (1.778 for 16:9), counting a file's
+	// non-square pixels, so a player can show it in shape. Only media.get fills it.
+	Aspect float64 `json:"aspect,omitempty"`
 	// Path of an HLS stream of it on this Boldly server, for playing here. Only media.get fills it.
 	Stream string `json:"stream,omitempty"`
 	// Path of the file itself on this Boldly server, when an ordinary browser plays it as it

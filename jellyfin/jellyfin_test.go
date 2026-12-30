@@ -190,6 +190,10 @@ func TestResume(t *testing.T) {
 	if m.Resume != fakes.LeftOff {
 		t.Errorf("resume = %d, want %d", m.Resume, fakes.LeftOff)
 	}
+	// Shown 16:9 although stored 1440 by 1080: its pixels are wide.
+	if m.Aspect != 1.778 {
+		t.Errorf("aspect = %v, want 1.778", m.Aspect)
+	}
 	// When they last watched it, so a place kept offline never undoes a later one.
 	if m.LastPlayed == nil || !m.LastPlayed.Equal(fakes.LeftOffAt) {
 		t.Errorf("last played = %v, want %v", m.LastPlayed, fakes.LeftOffAt)
