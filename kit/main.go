@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
 	"os"
 	"strings"
 
@@ -43,6 +44,9 @@ func run(id string, routines fs.FS, args []string, stdin io.Reader, stdout, stde
 		fmt.Fprintf(stderr, "%s isn't set up: set %s_URL, and %s_CONFIG for the rest\n", id, up, up)
 		return 75 // away until it is
 	}
+	if len(args) == 2 && args[0] == "routes" {
+		return routes(p, args[1], stderr)
+	}
 	f, err := Func(p)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
@@ -63,6 +67,30 @@ func run(id string, routines fs.FS, args []string, stdin io.Reader, stdout, stde
 		return 0
 	}
 	return sub.Run(f, args, stdin, stdout, stderr)
+}
+
+// routes serves what a source serves besides its verbs (Jellyfin's posters and
+// streams, say) on addr, for a host that runs plugins as executables: `boldly
+// serve -proxy /stream/=http://addr` passes them on, so a browser gets the
+// pictures without ever seeing the source's address or key.
+func routes(p any, addr string, stderr io.Writer) int {
+	r, ok := p.(interface {
+		Routes() map[string]http.Handler
+	})
+	if !ok {
+		fmt.Fprintln(stderr, "this source serves nothing besides its verbs")
+		return 1
+	}
+	mux := http.NewServeMux()
+	for prefix, h := range r.Routes() {
+		mux.Handle(prefix, h)
+	}
+	fmt.Fprintf(stderr, "serving on http://%s\n", addr)
+	if err := http.ListenAndServe(addr, mux); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return 0
 }
 
 // config is the JSON section with url laid over its "url", when url is set. (An address
