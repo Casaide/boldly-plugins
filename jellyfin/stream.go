@@ -1,6 +1,7 @@
 package jellyfin
 
 import (
+	"crypto/tls"
 	"io"
 	"net/http"
 	"net/url"
@@ -13,8 +14,12 @@ import (
 // e.g. "main.m3u8" or "hls1/main/0.ts".
 var validFile = regexp.MustCompile(`^[A-Za-z0-9_-]+(\.[A-Za-z0-9]+)?(/[A-Za-z0-9_-]+(\.[A-Za-z0-9]+)?){0,3}$`)
 
-// streamClient has no overall timeout: a segment may take a while to stream.
-var streamClient = &http.Client{Transport: &http.Transport{Proxy: nil}}
+// streamClient has no overall timeout: a segment may take a while to stream. It speaks
+// HTTP/1.1, so each request gets a connection of its own: over HTTP/2 every request
+// shares one, and a poster waits behind the megabytes of a film that's playing.
+var streamClient = &http.Client{Transport: &http.Transport{
+	Proxy: nil, TLSNextProto: map[string]func(string, *tls.Conn) http.RoundTripper{}, MaxIdleConnsPerHost: 8,
+}}
 
 // posterFile is an item's picture, served beside its stream: StreamPrefix{id}/poster.jpg?tag=T.
 const posterFile = "poster.jpg"
