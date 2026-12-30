@@ -630,7 +630,7 @@ func (f *Fixtures) library(jf *http.ServeMux) {
 			if it["Id"] == r.PathValue("id") {
 				it["Container"] = "mov,mp4,m4a,3gp,3g2,mj2"
 				it["MediaStreams"] = []map[string]any{
-					{"Type": "Video", "Index": 0, "DisplayTitle": "1080p H264", "Codec": "h264"},
+					{"Type": "Video", "Index": 0, "DisplayTitle": "1080p H264", "Codec": "h264", "Width": 1440, "Height": 1080, "AspectRatio": "16:9"},
 					{"Type": "Audio", "Index": 1, "DisplayTitle": "English - AAC - Stereo", "Codec": "aac", "IsDefault": true},
 					{"Type": "Audio", "Index": 2, "DisplayTitle": "French - AC3 - 5.1", "Codec": "ac3"},
 					{"Type": "Subtitle", "Index": 3, "DisplayTitle": "English - SRT", "Codec": "srt"},

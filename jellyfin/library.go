@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -47,9 +48,25 @@ type item struct {
 }
 
 type mediaStream struct {
-	Type, DisplayTitle, Language, Codec string
-	Index                               int
-	IsDefault                           bool
+	Type, DisplayTitle, Language, Codec, AspectRatio string
+	Index, Width, Height                             int
+	IsDefault                                        bool
+}
+
+// aspect is a picture's shape as shown, width over height: Jellyfin's display aspect
+// ("16:9", "2.35:1"), which counts a file's non-square pixels, else its stored size.
+func aspect(s mediaStream) float64 {
+	if w, h, ok := strings.Cut(s.AspectRatio, ":"); ok {
+		a, errA := strconv.ParseFloat(strings.TrimSpace(w), 64)
+		b, errB := strconv.ParseFloat(strings.TrimSpace(h), 64)
+		if errA == nil && errB == nil && a > 0 && b > 0 {
+			return math.Round(a/b*1000) / 1000
+		}
+	}
+	if s.Width > 0 && s.Height > 0 {
+		return math.Round(float64(s.Width)/float64(s.Height)*1000) / 1000
+	}
+	return 0
 }
 
 func (j *Jellyfin) media(it item) contract.MediaItem {
@@ -323,6 +340,10 @@ func (j *Jellyfin) item(ctx context.Context, id string) (*contract.MediaItem, er
 	for _, s := range it.MediaStreams {
 		t := contract.Track{Index: s.Index, Title: cmp.Or(s.DisplayTitle, s.Language, "Track "+strconv.Itoa(s.Index)), Default: s.IsDefault}
 		switch s.Type {
+		case "Video":
+			if m.Aspect == 0 {
+				m.Aspect = aspect(s)
+			}
 		case "Audio":
 			m.Audio = append(m.Audio, t)
 		case "Subtitle":
